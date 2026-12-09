@@ -1,0 +1,40 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    name: Parity contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      # A feature with no renderer for a bound surface is a type error here.
+      - name: Validate
+        run: claude plugin validate . --strict
+
+      # tests/parity.test.tsx fails when a surface does not draw a declared control.
+      - name: Test
+        run: claude plugin test .
+
+      # Each hooks file declares the atoms it uses: every copy of one atom must agree.
+      - name: Atom declarations agree
+        run: node scripts/check-atoms.mjs

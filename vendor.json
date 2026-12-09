@@ -1,0 +1,14 @@
+{
+  "$comment": "Read by ryanhelms/marketplace's vendor workflow: test and check atom declarations here, then copy runtime output paths to the marketplace's plugins/harness-coordinator/. tests/ and docs/ are not shipped.",
+  "enabled": true,
+  "test": "claude plugin test . && node scripts/check-atoms.mjs",
+  "output": [
+    ".claude-plugin",
+    "hooks",
+    "lib",
+    "views",
+    "types",
+    "README.md",
+    "LICENSE"
+  ]
+}
