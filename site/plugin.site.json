@@ -3,7 +3,7 @@
   "displayName": "Harness Coordinator",
   "version": "0.1.0",
   "headline": "Live operator board for local agent sessions",
-  "summary": "Tracks every Claude, Codex, and Aider session on your machine, mirrors live terminals, surfaces who needs you, and sends scoped briefs.",
+  "summary": "Tracks every Claude, Codex, Gemini, Aider, and opencode session on your machine, mirrors live terminals, surfaces who needs you, drives watched sessions securely, spawns scoped coordinators, and sends confirmed agent-bus briefs.",
   "marketplace": "ryanhelms/marketplace",
   "marketplaceAlias": "ryanhelms",
   "repository": "https://github.com/ryanhelms/harness-coordinator",
@@ -13,47 +13,46 @@
     {
       "id": "claude",
       "label": "Claude Code",
-      "command": "/plugin install harness-coordinator --marketplace ryanhelms/marketplace",
-      "note": "Requires Claude Code 2.1.337+ on macOS or Linux."
+      "command": "claude plugin marketplace add ryanhelms/marketplace && claude plugin install harness-coordinator@ryanhelms",
+      "note": "Requires Claude Code 2.1.337+ on macOS or Linux. Or run /plugin install harness-coordinator@ryanhelms inside Claude Code."
     },
     {
       "id": "codex",
       "label": "OpenAI Codex",
       "command": "codex plugin marketplace add https://github.com/ryanhelms/marketplace",
-      "note": "Discovers active Codex sessions automatically alongside Claude and Aider."
-    },
-    {
-      "id": "antigravity",
-      "label": "Google Antigravity",
-      "command": "cp -R plugins/harness-coordinator ~/.gemini/config/plugins/harness-coordinator",
-      "note": "Monitors local sessions via ps, tmux, and macOS Terminal.app tabs."
+      "note": "Claude Code hooks plugin only (listed in the marketplace catalog for parity). Running Codex sessions are automatically discovered and mirrored from Claude Code via ps and tmux."
     }
   ],
   "capabilities": [
     {
       "kind": "command",
       "name": "/agent-board",
-      "summary": "Open the live fleet board beside chat or focus directly on one named agent session."
+      "summary": "Open the live fleet board beside chat or focus directly on one named agent session (/agent-board <name>)."
+    },
+    {
+      "kind": "command",
+      "name": "/agent-sessions",
+      "summary": "List every discovered agent session (needing-you first) or capture up to 200 lines of a tmux pane with /agent-sessions read <name|%pane> [lines]."
+    },
+    {
+      "kind": "tool",
+      "name": "dispatch",
+      "summary": "Dynamically registered for scope coordinators when agent-bus is available; sends scoped, acknowledged HANDOFF briefs with operator confirmation."
     },
     {
       "kind": "plugin",
-      "name": "Live status line",
-      "summary": "Shows real-time fleet counts (working, waiting, idle) and inline 'N need you' indicators."
+      "name": "Live terminal mirror & full window",
+      "summary": "Streams tmux control-mode panes in color and macOS Terminal.app/iTerm2 tabs via AppleScript, with key-by-key or line typing and full-window focus."
     },
     {
       "kind": "plugin",
-      "name": "Stall & wait notices",
-      "summary": "Notifies once across the fleet when any session waits for input or stalls, with optional sound and reminders."
+      "name": "Signed cross-session driving",
+      "summary": "HMAC-SHA-256 signed remote watching, prompt submission, turn interruption, and held permission/question answering for Claude sessions outside tmux."
     },
     {
       "kind": "plugin",
-      "name": "Live terminal mirror",
-      "summary": "Streams tmux and macOS Terminal.app session output live and forwards only the keys you type."
-    },
-    {
-      "kind": "plugin",
-      "name": "Scoped coordinators",
-      "summary": "Groups sessions into named scopes with a coordinator header and confirmed agent-bus briefs."
+      "name": "Safe spawning, notices & status line",
+      "summary": "Live fleet status line, single-voice wait/stall/reminder notices with optional chime or speech, and confirmed or automatic coordinator spawning via tmux or claude --bg."
     }
   ],
   "quickstart": [
@@ -66,7 +65,11 @@
       "command": "/agent-board"
     },
     {
-      "title": "Run local plugin validation and atom checks",
+      "title": "List sessions or read a tmux pane",
+      "command": "/agent-sessions"
+    },
+    {
+      "title": "Run local plugin tests and atom parity checks",
       "command": "claude plugin test . && node scripts/check-atoms.mjs"
     }
   ],
@@ -74,7 +77,7 @@
     {
       "version": "0.1.0",
       "date": "2026-12-09",
-      "summary": "Initial standalone release with live session board, tmux/Terminal mirroring, scope coordinators, and harness-coordinator.helms.ai."
+      "summary": "Initial standalone release with /agent-board, /agent-sessions, tmux/Terminal.app mirroring and full-window typing, scope coordinators, signed cross-session driving, agent-bus briefs, safe spawning, and full terminal/desktop parity contract."
     }
   ]
 }

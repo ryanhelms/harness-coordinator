@@ -6,17 +6,15 @@ status: stable
 tags: [testing, support, hooks, fixtures]
 generated:
   by: plugin-forge/0.4.0
-  at: "2026-12-10T21:25:00Z"
+  at: "2026-12-10T22:35:00Z"
 stale_after: "2027-06-10T00:00:00Z"
 ---
 
 # One pretend machine for the hook tests
 
-Six test files each built their own pretend machine. They now share one, in
-`tests/support/`. No test was added, removed, renamed or weakened: 259 tests
-before and after, and the same number of `expect(` calls in each file
-(register 75, bus-board 41, hands-board 53, outside-board 36, safety-hooks 34,
-parity 5).
+Six original hook test files each built their own pretend machine; they were unified into
+`tests/support/` (259 tests at the time of unification). Today the shared machine (`tests/support/machine.ts`,
+668 lines) powers the hook suites across **707 passing tests in 59 test files** (`claude plugin test .`).
 
 Nothing under `hooks/`, `lib/`, `views/` or `types/` changed. The tests still
 reach the hooks module only through the plugin as the kit loads it.
@@ -201,6 +199,8 @@ Knobs, for starting a session:
 | `startFails` | absent | `tmux new-session` and `claude --bg` exit with this `exitCode` and `stderr` |
 | `bgSays` | the three `claude attach`/`logs`/`stop a1b2c3d4` lines, as the lead saw them live | What `claude --bg` prints. The id is read from the `claude attach <id>` line |
 | `startMs` | absent: at once | A start takes this many ms. Needs the `clock` option |
+| `bgHangs` | `false` | `claude --bg` never returns (rejects like a timed-out `$.process.run`, simulating the daemon keeping the output pipe open) |
+| `bgAgent` | absent | Row `claude --bg` adds to `agents` when it runs, so `claude agents --json --all` fallback lookup finds the started session |
 
 New record:
 
@@ -288,7 +288,11 @@ The shared machine broken, tests untouched:
 | `ui.panes` always lists the board | 3, in hands-board and safety-hooks |
 | the bus inbox is always empty | 1: the bell: a new message wakes the session once, without its text |
 
-## Line counts
+## Line counts (initial unification vs current support files)
+
+The table below preserves the baseline from the initial six-file unification; `tests/support/machine.ts`
+has since grown to **668 lines** with the 0.11.0–0.13.0 knobs and records, while `tests/support/constants.ts`
+remains **43 lines**.
 
 | File | Before | After |
 |---|---|---|
@@ -309,10 +313,7 @@ The shared machine broken, tests untouched:
   sessions). Only `TEAM` was shared, by register and parity.
 - **`RUN` has two values.** Register runs its commands in a narrow terminal
   that is not full-screen; changing that would change what it checks.
-- **No tests for the support code itself.** The count stays 259. The token
-  rule is covered through safety-hooks' two-children test (see the table
-  above), not by a test of its own.
-- **No version bump or changelog entry** in the change that made the machine.
-  It was limited to `tests/` and this note. The counts above are from that change.
+- **No dedicated unit tests for `tests/support/` itself.** Support behaviour is verified indirectly
+  across the 707 tests in 59 files (e.g., token mapping via `tests/safety-hooks.test.tsx`).
 
-See also [Hooks Layout & Validator Report](hooks-layout.md) and [State Files, Settings & Limits](../guides/configuration-and-state.md).
+See also [Hooks Layout & Validator Report](hooks-layout.md), [Surface Parity & View Architecture](parity-and-views.md), [Pure Libraries](pure-libraries.md), and [State Files, Settings & Limits](../guides/configuration-and-state.md).

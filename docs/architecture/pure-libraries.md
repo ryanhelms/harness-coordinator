@@ -1,34 +1,45 @@
 ---
 type: Architecture
 title: Pure Libraries
-description: Pure zero-I/O modules (layout, lock, notify, errors, sign) imported by hooks and views with design invariants and limits.
+description: Complete 24-module map of zero-I/O libraries in lib/ plus deep design invariants for layout, lock, notify, errors, and sign.
 status: stable
 tags: [architecture, libraries, signing, layout, locking]
 generated:
   by: plugin-forge/0.4.0
-  at: "2026-12-10T21:25:00Z"
+  at: "2026-12-10T22:35:00Z"
 stale_after: "2027-06-10T00:00:00Z"
 ---
 
-# Pure libraries: all adopted in 0.11.0
+# Pure Libraries (`lib/`)
 
-No library is left unadopted. 0.10.0 added `lib/layout.ts`, `lib/notify.ts`, `lib/lock.ts` and
-`lib/errors.ts` with tests and no callers. 0.9.1 added `lib/sign.ts` the same way, and this file
-did not list it. In 0.11.0 the code imports all five:
+All 24 modules under `lib/` are pure and zero-I/O: they hold no engine interface, no wall clock, no
+randomness, and no filesystem/process side effects. Hooks (`hooks/*.tsx`) pass timestamps, raw text,
+and randomness in, and carry out the returned decisions.
+
+## Complete module map (`lib/`)
+
+| Domain | Modules | Responsibility |
+| --- | --- | --- |
+| Discovery & config | `lib/discover.ts`, `lib/config.ts`, `lib/provider.ts`, `lib/hierarchy.ts` | Parse `claude agents --json`, `ps`, and `tmux list-panes`; safe regex validation and `USER_ONLY` config layering; provider glyphs and model/effort extraction; scope resolvers (`config`, `name`, `folder`) and parent graph. |
+| Coordination & state | `lib/model.ts`, `lib/roles.ts`, `lib/actions.ts`, `lib/state.ts`, `lib/validate.ts`, `lib/lock.ts`, `lib/notify.ts` | Candidate scoring, lease renewal/takeover rules, dispatch authorization tiers (`mayAct`), snapshot schema 8 advancement/carry-over/pruning, field-by-field validation (`LIMITS`), timed scan lock, and single-voice notice routing with chime/speech/reminders. |
+| Live mirror & transcripts | `lib/ansi.ts`, `lib/tmuxctl.ts`, `lib/terminal.ts`, `lib/transcript.ts` | ANSI-to-cell/span conversion, tmux `-C` control protocol and unified `KEYS` table / bracketed paste commands, macOS Terminal.app/iTerm2 AppleScript builders and `stillInTab` safety checks, incremental JSONL transcript tailing and Edit/Write diffs. |
+| Driving, bus & spawning | `lib/sign.ts`, `lib/hands.ts`, `lib/bus.ts`, `lib/spawn.ts` | Pure-JS SHA-256 & HMAC-SHA-256 signing/replay protection, signed cross-session `Instruction` codec and held request descriptors, `agent-bus` judge/inbox/ack/role notes, safe session naming and `--permission-mode default` argv builders. |
+| Board UI & parity | `lib/views.ts`, `lib/nav.ts`, `lib/layout.ts`, `lib/errors.ts`, `lib/features.ts` | Board view-model memoization, tree navigation/scrolling/key dispatch, terminal column & region arithmetic, scrubbed in-memory error log, and the `FEATURES` terminal/desktop parity contract (see [Surface Parity & View Architecture](parity-and-views.md)). |
+
+## Deep invariants for core utility libraries
+
+The five foundational utility modules (`layout`, `lock`, `notify`, `errors`, `sign`) are imported
+across hooks and views as follows:
 
 | Library | Imported by | What it does there |
 | --- | --- | --- |
-| `lib/layout.ts` | `views/board.tsx` (`planBoard`, `fitColumns`, `packWidths`, `windowAt`, `clipText`, `clipMiddle`, `wrapText`, `displayWidth`) | Sizes every region of the board for the pane, cuts each row to the width, and keeps the cursor's row in the list window |
+| `lib/layout.ts` | `views/board.tsx`, `views/mirror-full.tsx` (`planBoard`, `fitColumns`, `packWidths`, `windowAt`, `clipText`, `clipMiddle`, `wrapText`, `displayWidth`) | Sizes every region of the board for the pane, cuts each row to the width, and keeps the cursor's row in the list window |
 | `lib/lock.ts` | `hooks/scan.tsx` (`decideScan`, `nextDelay`, `parseLock`, `release`) | One session scans; the rest read the snapshot |
-| `lib/notify.ts` | `hooks/scan.tsx` (`nextEvents`, `toTell`, `dedupe`) | One session tells the person each event |
-| `lib/errors.ts` | `hooks/state.ts` (`note`, `describe`), `hooks/board.tsx` (`prune`, `summary`), `views/board.tsx` (types) | The board's problems line |
+| `lib/notify.ts` | `hooks/scan.tsx` (`nextEvents`, `toTell`, `dedupe`, `isWaitKey`, `needLine`, `noticeSound`, `toWithdraw`) | One session tells the person each event, plays chime/speech, withdraws cleared waits, and maintains the standing need line |
+| `lib/errors.ts` | `hooks/state.ts` (`note`, `describe`), `hooks/board.tsx` (`prune`, `summary`), `views/board.tsx` (types) | The board's problems line (written via `problem()` from both `hooks/board.tsx` and `hooks/spawn.tsx`) |
 | `lib/sign.ts` | `lib/hands.ts` (`sign`, `verify`), `hooks/hands.tsx` (`fingerprint`), `hooks/state.ts` (types) | Signs and checks each instruction between two sessions |
 
-All five stay pure: no engine interface, no clock, no random numbers, no I/O. The caller passes
-the time and any random number in. Each has a test file under `tests/`.
-
-The "How to adopt it" plans that this file held are gone: the code is the record now. What
-differs from those plans, and the limits that still hold, are below.
+What differs from early prototypes, and the limits that still hold, are below.
 
 ## `lib/layout.ts`
 
@@ -77,17 +88,19 @@ the events that name it (`toTell`). `dedupe` keeps the repeat window.
 
 ## `lib/errors.ts`
 
-Adopted by the board only. `problem(state, where, error, now)` in `hooks/state.ts` notes a
-failure; the board prunes the log to one hour and draws `summary(...)`. `describe` now also drops
-the engine's `HooksError: <plugin>: $.<call>: ` wrapper.
+Adopted by the board and spawn parts via `problem(state, where, error, now)` in `hooks/state.ts`.
+The board prunes the log to one hour and draws `summary(...)`. `describe` drops the engine's
+`HooksError: <plugin>: $.<call>: ` wrapper, replaces home directory prefixes with `~`, and scrubs
+token-like runs.
 
-- Only `hooks/board.tsx` calls `problem` today, for its own failures (`board.key`,
-  `board.close`, `board.scroll`, `session.send`, `ui.copy`). The scan, bus, mirror and hands
-  parts still drop their failures with `.catch(() => undefined)`.
+- Callers of `problem()` today: `hooks/board.tsx` (`board.key`, `board.close`, `board.scroll`,
+  `board.held`, `session.send`, `ui.copy`) and `hooks/spawn.tsx` (`spawn.start`, `spawn.unseen`,
+  `spawn.auto`). The scan, bus, mirror and hands parts still swallow background errors with
+  `.catch(() => undefined)`.
 - The secret rule is a guess from the shape of the text. It keeps a run with no digit, and it
   hides a relative path of 24 or more characters that holds a digit. Secrets shorter than 24
   characters are not found.
-- The log is per session and in memory only.
+- The log is per session and in memory only (capped at 50 entries, 10-minute recent summary window).
 
 ## `lib/sign.ts`
 
@@ -97,4 +110,4 @@ A message signed with another secret is reported in a toast by that secret's fin
 the secret itself. `hooks/hands.tsx` also imports `fingerprint` for `rotateSecret`, which has no
 caller yet.
 
-See also [Hooks Layout & Validator Report](hooks-layout.md) and [Hook Test Machine](test-support.md).
+See also [Hooks Layout & Validator Report](hooks-layout.md), [Surface Parity & View Architecture](parity-and-views.md), [Hook Test Machine](test-support.md), and [State Files, Settings & Limits](../guides/configuration-and-state.md).

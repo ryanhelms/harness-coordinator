@@ -11,4 +11,4 @@ okf_version: "0.2"
 
 ## Architecture
 
-- [Architecture & Testing](architecture/index.md) — Hook split layout, pure libraries, and shared test machine
+- [Architecture & Testing](architecture/index.md) — Hook split layout, terminal/desktop parity contract, pure libraries, and shared test machine

@@ -6,7 +6,7 @@ status: stable
 tags: [scopes, discovery, spawning, coordinators]
 generated:
   by: plugin-forge/0.4.0
-  at: "2026-12-10T21:25:00Z"
+  at: "2026-12-10T22:35:00Z"
 stale_after: "2027-06-10T00:00:00Z"
 ---
 
@@ -16,9 +16,9 @@ stale_after: "2027-06-10T00:00:00Z"
 
 | Source | Gives |
 | ------ | ----- |
-| `claude agents --json` | Every Claude Code session: name, folder, and its own state (idle, working, waiting). A background session's kind and short id |
-| `ps` | Other agent programs: `codex`, `aider`, `gemini`, `opencode`, plus any you name, and the model each was started with (`--model`) |
-| `tmux list-panes`, `tmux capture-pane` | Which pane a session runs in, and the screen text for agents that do not report a state |
+| `claude agents --json` | Every Claude Code session: name, folder, pid, start time, and its own state (`idle`, `working`, `waiting`), plus a background session's kind and short `id` |
+| `ps -axo pid=,ppid=,tty=,args=` | Other agent programs: `codex`, `aider`, `gemini`, `opencode`, plus any custom `extraAgents` (matched directly or behind `node`, `bun`, `deno`, `python`, `python3`, `npx`), and the model/effort each was started with (`--model`, `-m` for codex/gemini/opencode, Codex `model_reasoning_effort`) |
+| `tmux list-panes`, `tmux capture-pane` | Which pane a session runs in, and the last 30 lines (`-S -30`, up to 12 non-Claude panes per scan) for agents that do not report a state |
 
 All of them are read-only commands. One session scans for all: a lock file in the state folder
 says which. That session runs about three short commands every 30 seconds and writes the
@@ -28,8 +28,8 @@ once, from any session.
 
 Each Claude session also writes a small status file when its own state changes, and its own
 board and status line show the change at once. An open board reads the other sessions' status
-files every few seconds, so a session that starts waiting shows within seconds, not at the next
-scan.
+files every 5 seconds (`BOARD_MS`), so a session that starts waiting shows within seconds, not at
+the next scan.
 
 A session shown as `no tmux` runs in a plain terminal: its state is known, its screen
 cannot be read.
@@ -63,15 +63,17 @@ The first one that answers wins.
 1. A session whose name matches the repo file's `coordinator` patterns is the coordinator. No
    other session is chosen.
 2. Otherwise the session that holds the scope's lease is the coordinator, while it still runs.
-3. Otherwise a coordinator the plugin started for the scope (see "Starting a session") takes the
+3. Otherwise a coordinator the plugin started for the scope (see [Starting a session](#starting-a-session)) takes the
    role at once, under `mode: "suggest"` too: you, or `auto`, which you chose, asked for that
    session. It wins over an older session. `mode: "off"` still means no coordinator.
 4. Otherwise, if the scope has at least `coordination.minSessions` sessions, its best candidate
    is asked above the prompt (`mode: "suggest"`) or takes the role at once (`mode: "auto"`).
 
-The best candidate is a session at the scope's root folder whose name carries no task id. A name
-that matches `coordination.candidates` is preferred. A session in a folder below the root, or
-with a task id in its name, is doing task work and is not asked.
+Candidate scoring (`score` in `lib/roles.ts`) requires at least `2` points, breaking ties by oldest
+start time and then key: `+3` for matching `coordination.candidates`, `+1` for `claude`, `+2` when
+running at the scope's root folder, `-1` when below the root, and `-2` when the name contains a
+task id (`[A-Za-z][A-Za-z0-9]+-\d+`). A session in a folder below the root or with a task id in
+its name is doing task work and is not asked.
 
 "Not now" on the offer is shared by every session and holds for 30 minutes. Meanwhile the next
 best session in the scope is asked.
@@ -95,10 +97,11 @@ coordinates, that session says so once and stops acting as coordinator; its `dis
 - to brief a lane with the `dispatch` tool, one subject per brief;
 - whether you confirm each brief.
 
-A lane tells its model which session coordinates it. The note goes into the system prompt when a
-conversation starts or is compacted. If the role or the lanes change later, the new note goes in
-with your next prompt, where you do not see it. A slash command does not carry it. No screen text
-or transcript is ever included.
+A lane tells its model which session coordinates it. The note (capped at 1,200 characters) goes
+into the system prompt via `prompt.compose` when a conversation starts or is compacted (skipping
+`teammate`, `bare`, and `analysis` prompts). If the role or the lanes change later, the new note
+(or a role-ended notice) goes in via `prompt.submit` `context` with your next prompt, where you do
+not see it. A slash command does not carry it. No screen text or transcript is ever included.
 
 ## Starting a session
 
@@ -137,9 +140,9 @@ If tmux appears or goes away between the box and the start, nothing runs. Start 
 
 When `claude --bg` has to start Claude Code's daemon, the daemon can keep the command's output
 open, so the command times out after 30 seconds although the session runs. So when a background
-start fails, times out or prints no id, the plugin asks `claude agents --json` for a background
-session with exactly that name, started at or after the start. If it finds one, the start
-succeeded and its id is used. Only when it finds none is the start failed.
+start fails, times out or prints no id, the plugin asks `claude agents --json --all` for a
+background session with exactly that name, started at or after the start. If it finds one, the
+start succeeded and its id is used. Only when it finds none is the start failed.
 
 **How the name is made.**
 
@@ -163,8 +166,8 @@ coordinator's model: the scope, its lanes, and how to brief them.
 
 **A started coordinator takes the role.** The plugin records each coordinator it starts, from the
 board or by `auto`, in the scope's file in the `spawns/` folder: its name, and the id
-`claude --bg` printed. Once that session runs, it takes the scope's role, as described in "How a
-scope gets a coordinator" above.
+`claude --bg` printed. Once that session runs, it takes the scope's role, as described in
+[Scopes and coordinators](#scopes-and-coordinators) above.
 
 **What `auto` does.** The session that holds the scan lock starts a coordinator, without asking,
 for a scope that:
@@ -205,4 +208,4 @@ rm ~/.local/state/harness-coordinator/spawns/<the scope's file>.json
 
 - The plugin does not check that the new session started well. Look at it on the board.
 
-See also [The Live Board & Mirroring](the-board.md) and [State Files, Settings & Limits](configuration-and-state.md).
+See also [Harness Coordinator Overview](../getting-started/overview.md), [The Live Board & Mirroring](the-board.md), [State Files, Settings & Limits](configuration-and-state.md), and [Hooks Layout & Validator Report](../architecture/hooks-layout.md).

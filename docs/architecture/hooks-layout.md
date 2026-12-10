@@ -6,19 +6,19 @@ status: stable
 tags: [architecture, hooks, validator, atoms]
 generated:
   by: plugin-forge/0.4.0
-  at: "2026-12-10T21:25:00Z"
+  at: "2026-12-10T22:35:00Z"
 stale_after: "2027-06-10T00:00:00Z"
 ---
 
 # Split of `hooks/register.tsx` into parts
 
-This note was written for the split in 0.10.0. The tables of files, calls and hooks, and the
-validator's lines, are kept current: they describe 0.13.0. "Changes in 0.11.0", "Changes in
-0.12.0" and "Changes in 0.13.0" below say what the parts added in each release.
+This note was written for the split in pre-standalone `0.10.0`. The tables of files, calls and
+hooks, and the validator's lines, are kept current for the standalone `0.1.0` codebase (which
+carries the `0.10.0`–`0.13.0` internal milestones). "Changes in 0.11.0", "Changes in 0.12.0" and
+"Changes in 0.13.0" below summarize what each milestone added.
 
-The split itself made no behaviour change. The code is moved, not rewritten: every non-import line of the old file is in
-one of the new files, byte for byte, except the lines listed under "What was not a pure move in the split". The
-tests are untouched and all 259 pass; the validator's report is identical before and after.
+The original split itself made no behaviour change (all 259 baseline tests passed untouched). At
+HEAD, the plugin test suite covers **707 passing tests across 59 files** (`claude plugin test .`).
 
 ## Files, line counts, and what each owns
 
@@ -26,12 +26,12 @@ tests are untouched and all 259 pass; the validator's report is identical before
 |---|---|---|
 | `hooks/register.tsx` | 126 | The entry. Builds the one state object of a `register` call. Holds `session.start` and `session.end`, which touch every part. Calls each part's register function. |
 | `hooks/state.ts` | 307 | The `State`, `Live` and `On` types, and each part's in-memory fields. `PANE`, `MIRROR_KEY`. The atom tags and the `bus` atom's first value. `run`, `readText`, and `problem` (notes a failure in the board's problems log; takes no `$`). Imports no part. |
-| `hooks/scan.tsx` | 851 | `loadSettings`, `factsOf`, `processList`, `scan`, the scan lock (`readLock`, `takeTurn`), the shared files (`readShared`, `readStatuses`, `removeDead`), `claim`, `settleRole`, `noteLostRole`, `tick`, `playNoticeSound`, `withdrawWaits`, `showNeedLine`, `publish`, `keepPresence`, `presencePath`, the rounds (`startRounds`, `oneRound`, `glance`), `noteOwn`, `takeOffer`, `declineOffer`, `release`. The notice events, the sound, the reminder and the status line are inside `tick` and `publish`. `registerScan` registers the `session.state` and `turn.step` hooks. |
+| `hooks/scan.tsx` | 858 | `loadSettings`, `factsOf`, `processList`, `scan`, the scan lock (`readLock`, `takeTurn`), the shared files (`readShared`, `readStatuses`, `removeDead`), `claim`, `settleRole`, `noteLostRole`, `tick`, `playNoticeSound`, `withdrawWaits`, `showNeedLine`, `publish`, `keepPresence`, `presencePath`, the rounds (`startRounds`, `oneRound`, `glance`), `noteOwn`, `takeOffer`, `declineOffer`, `release`. The notice events, the sound, the reminder and the status line are inside `tick` and `publish`. `registerScan` registers the `session.state` and `turn.step` hooks. |
 | `hooks/bus.tsx` | 317 | `roleNow`, `findBus`, `runBus`, `registerDispatch`, `offerDispatch` (the tool follows the role), `checkInbox` (the bell), `sendBrief`, `busView`, the `prompt.compose` and `prompt.submit` hooks that give the model its role note, and the `tool.run` hook of the `dispatch` tool with its two `ui.render` hooks. |
 | `hooks/hands.tsx` | 496 | The secret (`makeSecret`, `readSecret`, `writeSecret`, `loadSecret`, `rotateSecret`, `refreshSecret`), `readMode`, `readVersion`, `tell`, `isWatched`, `isWatchedBy`, `report`, `showWatchers`, `declineWatching`, `noteStranger`, `isHoldOver`, `waitHeld`, `hold`, `obey`, `stopWatching`, `startWatching`, and the `session.receive`, `state.set` (engine mode), `tool.check`, `tool.call`, `turn.start` hooks. |
 | `hooks/mirror.tsx` | 913 | `askFrame`, `paint`, `paintFull`, `redrawText`, `repeatRead` (timed reads that back off), `stir`, `follow`, `stopMirror`, `startMirror`, `startTerminalMirror`, `checkBoard`, `setTyping`, `tabRefusal`, `lineKeyPressed`, `promptKeyPressed`, `bareKey`, `sendKey`, `sendText`, `textKeys`, `deliverSteps`, `queueSteps`, `opensFull`, `leaveTyping`, `canFull`, `shownName`, `enterFull`, `leaveFull`, `sendHeldKey`, `followTranscript`, and the `ui.message`, `ui.key`, `prompt.edit`, `ui.press`, `ui.close` and full-window `ui.render` hooks. |
 | `hooks/board.tsx` | 654 | `boardFailed`, `boardClosed`, `openAfterUpdate`, `boardOf`, `keepKeysForHeld`, `giveKeysToBoard`, `giveKeysBack`, `pageOf`, `header`, `openBoard`, `boardKnown`, `boardNow`, `jump`, `sendMessage`, `sameNav`, `apply`, `openStart` (0.13.0), `keyPressed`, `onKey`, `answer`, `openNeeding`, the two `command.run` hooks, `ui.close`, the two `Pane` render hooks, the `ui.scroll` hook, the `BesidePrompt` render and message hooks, and the `AbovePrompt` render hook. The cursor moves through `withCursor` in `lib/nav.ts`. |
-| `hooks/spawn.tsx` | 259 | Added in 0.13.0. Starting a session: `runIn` (a command in a folder, its rejection kept as its error), `hasTmux`, `repoRootOf`, `failed` (toast and problem), `prepareStart` (how, name, folder), `argvOf`, `startSession` (a background start without an id is looked for in `claude agents --json`), `confirmStart` (the dialog), `recordStart` (a started coordinator's record in `spawns/`), `trackStarts` (marks it seen, then ended, or failed when never seen 10 minutes after its start), `autoStart` (`coordination.spawn: auto`). Registers no hook. Declares the `problems` atom. |
+| `hooks/spawn.tsx` | 260 | Added in 0.13.0. Starting a session: `runIn` (a command in a folder, its rejection kept as its error), `hasTmux`, `repoRootOf`, `failed` (toast and problem), `prepareStart` (how, name, folder), `argvOf`, `startSession` (a background start without an id is looked for in `claude agents --json --all`), `confirmStart` (the dialog), `recordStart` (a started coordinator's record in `spawns/`), `trackStarts` (marks it seen, then ended, or failed when never seen 10 minutes after its start), `autoStart` (`coordination.spawn: auto`). Registers no hook. Declares the `problems` atom. |
 
 `hooks/hooks.json` is unchanged: it still names `./register.tsx` alone.
 
@@ -47,8 +47,9 @@ A function is exported only when another file imports it.
    (`SNAPSHOT_TAG`, `LEASES_TAG`, `NAV_TAG`) and the `bus` atom's first value (`BUS_FIRST`) are
    constants in `state.ts`, which the validator accepts. The other first values are `null`, `0`,
    `[]` and `startNav()`, and stay literal. `state.ts` has a table of which file declares which.
-   In 0.11.0 there are 32 declarations for 14 atoms (`problems` and `watchedBy` are new), and
-   `scripts/check-atoms.mjs` checks that the copies agree.
+   Today there are **33 declarations for 14 atoms** (`problems` is declared in both `board.tsx` and
+   `spawn.tsx`, and `watchedBy` in `hands.tsx` and `board.tsx`), and `node scripts/check-atoms.mjs`
+   enforces locally and in CI that every copy of each atom matches verbatim.
 2. **No `Parts` record.** The validator rejects `state.parts.boardClosed($, state)`: "$ itself is
    passed as an argument (bound, passed, spread, returned or read)". A function that takes `$` can
    only be called by its own name. The upward calls are therefore direct imports, which makes two
@@ -163,8 +164,9 @@ disposes of it when the role is lost. `tick` in `scan.tsx` calls it after each r
 
 ## The validator's report
 
-At the split, `claude plugin validate . --strict` printed the same
-lines before and after. These are its lines:
+In CI (`.github/workflows/ci.yml`), `claude plugin validate --strict` runs against a staged copy
+of `vendor.json` `output[]` (which omits repo-dev files such as root `CLAUDE.md` that are not
+shipped). Its contract lines for `./register.tsx` are:
 
 ```
 ./register.tsx hooks: session.start, prompt.compose, prompt.submit, tool.run{tool=mcp__harness-coordinator__dispatch}, ui.render{component=ToolUse, props has {tool=mcp__harness-coordinator__dispatch}}, ui.render{component=ToolResult, props has {tool=mcp__harness-coordinator__dispatch}}, session.receive, state.set{plugin=engine, key=mode}, tool.check, tool.call{tool=AskUserQuestion}, turn.start, session.state, turn.step, session.end, command.run{command=agent-sessions}, command.run{command=agent-board}, ui.close{id=?}, ui.render{component=Pane, requestId=?} (default matcher key: plugin), ui.scroll{component=Pane, requestId=?}, ui.render{component=Pane, requestId=?} (default matcher key: plugin)
@@ -172,8 +174,10 @@ lines before and after. These are its lines:
 ./register.tsx calls: $.audio.play (via playNoticeSound), $.audio.speak (via playNoticeSound), $.clock.after (via askFrame, keepKeysForHeld, oneRound, paint, paintFull, queueSteps, repeatRead), $.clock.every, $.clock.now, $.clock.sleep (via waitHeld), $.command.register, $.env.get (via findBus, followTranscript, jump, loadSettings, runBus), $.fs.exists (via checkInbox), $.fs.list (via checkInbox, findBus, listFiles, sendBrief), $.fs.read (via followTranscript, readText), $.fs.remove, $.fs.stat (via autoStart, claim, factsOf, findBus, followTranscript, ownDecision, readLock, release, removeDead, tick, trackStarts)
 ./register.tsx calls: $.fs.write (via claim, keepPresence, noteOwn, ownDeclines, recordStart, release, sendBrief, settleRole, takeTurn, tick, trackStarts, writeSecret), $.process.close (via follow, startMirror, stopMirror, waitHeld), $.process.open (via startMirror, waitHeld), $.process.read (via follow, waitHeld), $.process.run (via makeSecret, run, runBus, runIn), $.process.send (via askFrame, sendKey, sendText, waitHeld), $.process.spawn, $.prompt.submit (via checkInbox, obey), $.session.id, $.session.send (via sendMessage, tell), $.state.get (via readMode), $.state.set, $.tool.list (via offerDispatch), $.tool.register (via registerDispatch), $.turn.abort (via obey), $.ui.ask (via confirmStart, sendBrief)
 ./register.tsx calls: $.ui.blit (via paint, paintFull), $.ui.cancelNotify (via withdrawWaits), $.ui.close (via apply, leaveFull, stopMirror), $.ui.copy, $.ui.focus (via sendHeldKey), $.ui.notify (via autoStart, tick), $.ui.open, $.ui.panes (via checkBoard, isBoardShown, startWatching), $.ui.resolve, $.ui.status (via publish), $.ui.toast
+./register.tsx env writes: nothing
+./register.tsx env reads: AGENT_BUS_CONFIG, AGENT_BUS_ROOT, HOME, PATH, TMUX, XDG_STATE_HOME
 ./register.tsx state writes: harness-coordinator.asked, harness-coordinator.bus, harness-coordinator.declined, harness-coordinator.frame, harness-coordinator.hands, harness-coordinator.leases, harness-coordinator.mirror, harness-coordinator.nav, harness-coordinator.offer, harness-coordinator.problems, harness-coordinator.seenVersion, harness-coordinator.snapshot, harness-coordinator.transcript, harness-coordinator.watchedBy
-./register.tsx state reads: harness-coordinator.asked, harness-coordinator.bus, harness-coordinator.declined, harness-coordinator.frame, harness-coordinator.hands, harness-coordinator.leases, harness-coordinator.mirror, harness-coordinator.nav, harness-coordinator.offer, harness-coordinator.problems, harness-coordinator.seenVersion, harness-coordinator.snapshot, harness-coordinator.transcript, harness-coordinator.watchedBy, engine.mode
+./register.tsx state reads: engine.mode, harness-coordinator.asked, harness-coordinator.bus, harness-coordinator.declined, harness-coordinator.frame, harness-coordinator.hands, harness-coordinator.leases, harness-coordinator.mirror, harness-coordinator.nav, harness-coordinator.offer, harness-coordinator.problems, harness-coordinator.seenVersion, harness-coordinator.snapshot, harness-coordinator.transcript, harness-coordinator.watchedBy
 ./register.tsx surface modules: views/mirror-client.tsx, views/need-client.tsx
 ```
 
@@ -189,23 +193,19 @@ lines before and after. These are its lines:
   module" is now "the top of a file".
 - New comments: a header in each part file, the atom notes, the two cycle notes.
 
-## What I am unsure about
+## Architectural invariants & caveats
 
-- **Atom copies can drift.** Nothing checks that two files declare the same atom with the same
-  first value. The tags are shared; the literal first values are not. A test that reads every
-  `atom(` line under `hooks/` and compares copies by key would close this. I did not add it: the
-  tests were not mine to edit.
-- **Two declarations of one atom in one process** work in the tests (each test loads all files).
-  I did not find a written statement that the engine guarantees it.
+- **Atom copies are guarded by `scripts/check-atoms.mjs`.** Because each `hooks/*.ts*` file
+  declares its own copies of shared atoms, `node scripts/check-atoms.mjs` parses every `atom(...)`
+  declaration under `hooks/`, ensures at least 12 declarations are read, and fails if any key is
+  declared in more than one form. It runs alongside `claude plugin test .` in `vendor.json` and CI.
 - **The cycles rest on load order.** They work because nothing in a part file runs a function of
   another part while the file loads. A top-level statement that calls across a cycle would break
   loading. Keep cross-part calls inside functions.
 - **Local names.** The rule that a local must not share a name with a top-level function that
-  takes `$` now spans all seven files. The old code already had locals such as `shown` and `read`
-  that share a name with something else; they are unchanged and the validator still passes.
-- **`session.start` is still 60 lines in the entry**, and anyone adding start-up work to a part
-  edits it. A later change could give each part a `startX($, state)` function. That changes the
-  validator's "via" lists, so it was left out of this move.
+  takes `$` spans all hooks files. Keep helper names distinct from local variables.
+- **`session.start` stays centralized in `hooks/register.tsx`** so initialization order and the
+  validator's `via` lists remain stable across parts.
 
 ## Changes in 0.11.0
 
@@ -274,7 +274,8 @@ The hook order is unchanged: the new part registers no hook. The new state file 
 - **Start-up or shut-down work:** the `session.start` or `session.end` hook in the entry, calling
   a function of your part.
 
-After any change, run both commands from the repository root and compare the validator's
-"hooks:", "calls:", "state writes:" and "state reads:" lines with the ones above.
+After any change, run `claude plugin test .`, `node scripts/check-atoms.mjs`, and strict validation
+against staged `vendor.json` output, comparing the validator's "hooks:", "calls:", "state writes:"
+and "state reads:" lines with the ones above.
 
-See also [Pure Libraries](pure-libraries.md) and [Hook Test Machine](test-support.md).
+See also [Surface Parity & View Architecture](parity-and-views.md), [Pure Libraries](pure-libraries.md), [Hook Test Machine](test-support.md), [The Live Board & Mirroring](../guides/the-board.md), and [Scopes, Discovery & Spawning](../guides/scopes-and-spawning.md).

@@ -6,7 +6,7 @@ status: stable
 tags: [board, mirror, tmux, briefs, controls]
 generated:
   by: plugin-forge/0.4.0
-  at: "2026-12-10T21:25:00Z"
+  at: "2026-12-10T22:35:00Z"
 stale_after: "2027-06-10T00:00:00Z"
 ---
 
@@ -70,9 +70,11 @@ queue, on the coordinator line and in the header's queue.
 | `◌` | Aider, opencode, or any other agent |
 
 A row ends with the session's model and effort when they are known, for example
-`opus 5.5 · high`. A Claude session that runs this plugin reports the model and effort of its own
-last request. Other agents show the model they were started with (`--model`), when their command
-line names one. A Claude session without the plugin shows none.
+`opus 5.5 · high`. A Claude session that runs this plugin reports the main loop's model and effort
+via its `turn.step` hook (skipping subagent steps). Other agents show the model they were started
+with (`--model`, or `-m` for `codex`, `gemini`, and `opencode`), plus Codex's
+`model_reasoning_effort` (`-c` / `--config`) when present on the command line. A Claude session
+without the plugin shows none.
 
 ### Mouse and keys
 
@@ -86,26 +88,27 @@ ctrl+x tab.
 | Key | Does |
 | --- | ---- |
 | ↑ ↓, or `k` `j` | Move |
+| `Home` or `g`, `End` | Jump to the top or bottom row of the tree |
 | PgUp, PgDn | A page up or down, in the list or in the shown tab |
-| →, Enter or `l` | Open or fold a scope, or show a session |
-| ← or `h` | Up the tree: from a session to its scope, then fold the scope, then to the scope above. A shown session stays shown |
-| Esc | Back, one step at a time: hide the shown session, then clear the filter |
+| →, Enter or `l` | Open or fold a scope, or show a session (`Enter` on an already-shown session starts typing) |
+| ← or `h` | Close help/problems/zoom first, then move up the tree: from a session to its scope, then fold the scope, then to the scope above. A shown session stays shown |
+| Esc | Back, one step at a time: close a compose/brief/start box, else close help, problems, or zoom, then hide the shown session, then clear the filter |
 | `c` | Show the coordinator of the scope the cursor is in |
 | `n`, `p` | Next, previous session that needs you; a folded scope above it opens |
-| `1` to `5` | Live, Transcript, Messages, Details, History |
+| `1` to `5`, or `Tab` / `Shift+Tab` | Live, Transcript, Messages, Details, History |
 | `b` | Send the shown session a brief over the bus (coordinators only) |
 | `m` | Send the shown session a message |
 | `z` | The shown session fills the pane, and back |
-| `f` | On the Live tab, when not typing: the shown session's live view takes the whole window. See "Full window" |
+| `f` | On the Live tab, when not typing: the shown session's live view takes the whole window. See [Full window](#full-window) |
 | Ctrl+] | Stop typing into the shown session; the key is not sent to it |
-| Esc Esc | The same; in a tmux pane the first Esc still reaches the session |
+| Esc Esc | The same (within 400 ms); in a tmux pane the first Esc still reaches the session |
 | `t`, or Enter on the shown session | Type into it again |
 | `o` | Go to the session in its own terminal |
 | `/` | Filter the tree by name; a match keeps the scopes above it, even a folded one. Enter keeps the filter, Esc clears it |
 | `a` | Every scope on the machine, or only those of this folder |
-| `!` | Show what went wrong lately, where the tabs are; `!` or Esc goes back |
-| `s`, `S` | Start a session, or a coordinator, in the scope the cursor is in. See "Starting a session" |
-| `r`, `x`, `?` | Scan now, close the board, list the keys |
+| `!` | Show what went wrong lately, where the tabs are; `!`, `h`, or Esc goes back |
+| `s`, `S` | Start a session, or a coordinator, in the scope the cursor is in. See [Starting a session](scopes-and-spawning.md#starting-a-session) |
+| `r`, `x` (or `q`), `?` | Scan now, close the board, list the keys |
 
 ### Small panes and scrolling
 
@@ -145,7 +148,7 @@ does not resize the session's window.
 - Colours are shown. On the terminal, bold, italic and underline are not, and a wide character
   such as an emoji shows as `□`: a cell of the live view holds one narrow character and two
   colours. On the desktop all four are shown.
-- A session outside tmux is covered in "Sessions outside tmux" below.
+- A session outside tmux is covered in [Sessions outside tmux](#sessions-outside-tmux) below.
 - The session the board runs in is not shown live and cannot be typed into from the board.
 
 **What it costs.** The live view does work only when the screen changes:
@@ -154,24 +157,28 @@ does not resize the session's window.
   The last change is always shown.
 - A screen that has not changed is not converted or painted again. A changed screen is sent
   whole: the surface takes a full frame, not single rows.
-- A tmux server that stops answering is asked for at most 8 frames.
+- An unanswered frame request times out after 2 seconds (`ASK_TIMEOUT_MS`), and a tmux server that
+  stops answering is asked for at most 8 in-flight frames (`MAX_FRAMES_ASKED`).
 - A terminal tab that shows the same text is read after 1, 2, 4 and then every 8 seconds. A
   transcript that does not grow is looked at after 2, 4, 8 and then every 16 seconds. Any change,
   any key and any press on the board brings the fast rate back.
-- The Transcript tab reads only what the file gained since the last look.
+- The Transcript tab reads only what the file gained since the last look (up to 256 KiB tail,
+  keeping the latest 60 rows).
 
 Opening a session starts typing into it at once. The header reads `TYPING into this session`,
 and every key you press goes to that pane until you press Ctrl+], which is not sent to the
-session. Esc twice quickly also works, but the first Esc still reaches the session, where it can
-stop what the agent is doing. After that the keys move you around the board again, with the
-session still shown; `t` or Enter goes back to typing.
+session. Esc twice quickly (within 400 ms) also works, but the first Esc still reaches the
+session, where it can stop what the agent is doing. After that the keys move you around the board
+again, with the session still shown; `t` or Enter goes back to typing.
 
 To open a session read-only first, set `"board": { "typeOnOpen": false }` in your settings.
 
 - Ctrl+C and Ctrl+D never reach a plugin from the keyboard. A `Ctrl+C` button is shown while
   typing.
 - Text you paste, or keys that arrive in one burst, go to the session in one send, not to your
-  own prompt. A paste of several lines arrives as a paste, so its line breaks do not submit it.
+  own prompt. Plain text goes via `send-keys -l` in 512-character chunks; a paste containing
+  newlines or control characters uses a temporary tmux buffer (`set-buffer` + `paste-buffer -p -d`)
+  for bracketed paste so line breaks do not submit it (capped at 65,536 characters).
 - Typing is always something you start. The plugin never types on its own.
 - Typing stops when the board is closed or goes behind another pane. Closing the board ends the
   live view; the board opens again on the list.
@@ -208,7 +215,7 @@ what its terminal allows:
 
 - **Reading and raising a tab** use AppleScript. The first time, macOS may ask you to let your
   terminal control Terminal or iTerm.
-- **A Terminal.app tab is typed into a line at a time.** See "Writing a line" below. No other
+- **A Terminal.app tab is typed into a line at a time.** See [Writing a line for a Terminal.app tab](#writing-a-line-for-a-terminalapp-tab) below. No other
   terminal program can be typed into yet.
 - **A message is not typing.** It goes through Claude Code's own channel between sessions and
   arrives as a message from this session. It wakes an idle session. It cannot answer a
@@ -224,8 +231,10 @@ what its terminal allows:
 
 ### Briefs between sessions
 
-With the [agent-bus](https://github.com/ryanhelms/marketplace) plugin installed, a coordinator
-session can send a brief to the sessions it coordinates.
+With the [agent-bus](https://agent-bus.helms.ai/docs) plugin installed, a coordinator
+session can send a brief to the sessions it coordinates. When `bus.command` is not set in user
+config, Harness Coordinator discovers the newest installed script under
+`~/.claude/plugins/cache/<market>/agent-bus/<version>/scripts/agent-bus`.
 
 **Who may send to whom.**
 
@@ -241,16 +250,18 @@ only through its own coordinator.
 
 **How a brief is sent.**
 
-- **By the model:** the tool `dispatch`, with `to` (the session's name), `subject` and `text`.
-  Only a session that coordinates a scope has the tool: it appears when the session takes the
-  role and goes when the session gives it up. You are asked to confirm each one, with the target
-  and the text shown. In the conversation the call reads `Brief to <session> · <subject>`, with
-  the first lines of the text, then `sent, asked to acknowledge` or `not sent:` and the reason.
+- **By the model:** the tool `dispatch` (`mcp__harness-coordinator__dispatch`), with `to` (the
+  session's name or bus name), `subject` (up to 120 characters) and `text`. Only a session that
+  coordinates a scope has the tool: it appears when the session takes the role and goes when the
+  session gives it up. You are asked to confirm each one, with the target and the text shown. In
+  the conversation the call reads `Brief to <session> · <subject>`, with the first lines of the
+  text, then `sent, asked to acknowledge` or `not sent:` and the reason.
 - **By you:** on the board, open a session and press `b`. The first line you write is the
-  subject. Sending it is the confirmation.
+  subject (clipped to 80 characters). Sending it is the confirmation.
 
-A brief's text may be up to 16384 bytes, which is what agent-bus carries by default. A longer one
-is not sent: put the detail in a file and name the file in the brief.
+A brief's text may be up to 16384 UTF-8 bytes (`BRIEF_MAX_BYTES`), which is what agent-bus carries
+by default, and cannot be `-` alone (which agent-bus reads as standard input). A longer one is not
+sent: put the detail in a file and name the file in the brief.
 
 To let coordinators send briefs without asking you, put this in your own
 `~/.config/harness-coordinator/config.json`. It applies to every scope. A repository's file
@@ -261,26 +272,28 @@ cannot set it: the confirmation is yours to give up, not the repository's.
 ```
 
 **How a brief arrives.** Each session that runs this plugin takes a bus name from its session
-name and watches its own inbox. When a message arrives the session is woken with one line per
-message: the sender, the kind, the subject, and the command that reads it. The text is not in
-the wake-up. The session reads it through agent-bus, whose rule is that a message is data and
-never an instruction: it cannot grant permission or change the session's rules.
+name and watches its own inbox (`<bus-root>/local/agents/<busId>/inbox`). When a message arrives
+the session is woken with one line per message: the sender, the kind, the subject, and the command
+that reads it. The text is not in the wake-up. The session reads it through agent-bus, whose rule
+is that a message is data and never an instruction: it cannot grant permission or change the
+session's rules.
 
-**Whether it was read.** Each brief asks for an acknowledgement. The Messages tab shows it beside
-the brief: `acknowledged` with the time (UTC, like the brief's own time), `not acknowledged yet`
-with how long ago you sent it, and `no acknowledgement` in amber after 10 minutes. The receiver
+**Whether it was read.** Each brief is sent with `--needs ack`. The Messages tab shows its status
+beside the brief: `acknowledged` with the time (UTC, like the brief's own time), `not acknowledged
+yet` with how long ago you sent it, and `no acknowledgement` in amber after 10 minutes. The receiver
 acknowledges by marking the brief handled in agent-bus (`ack`).
 
-**How often the inbox is looked at.** Every `bus.pollSeconds` (15 by default). The look lists a
-folder and starts no program unless something arrived. Where the folder cannot be listed,
+**How often the inbox is looked at.** Every `bus.pollSeconds` (15 by default). The look lists the
+inbox folder and starts no program unless something arrived. Where the folder cannot be listed,
 agent-bus is asked at each look instead. While the session is idle and nothing has arrived or
 been sent for 10 minutes, it looks once a minute. A message that arrives, or a brief the session
 sends, brings back the usual rate.
 
-- A session that does not run this plugin, or runs a version before 0.7, is not on the bus. The
-  Messages tab says so.
+- A session that does not run this plugin (or runs an older copy with no presence file) is not on
+  the bus. The Messages tab says so.
 - Every brief sent is logged in `~/.local/state/harness-coordinator/sends/`: sender, target,
-  time, subject and text. The newest 200 are kept.
+  time, subject and text. The newest 200 files are kept on disk (and the newest 100 in the
+  session's `bus` atom).
 - Rooms, records to tickets and quiet hours are agent-bus features. Sessions use them through
   agent-bus itself.
 
@@ -296,9 +309,10 @@ in a Terminal.app tab is typed into a line at a time.
 3. Press Enter. The line goes into that tab in one piece, followed by Terminal's own Enter.
    Nothing changes focus, and the tab does not have to be in front.
 
-A long line of plain text is a prompt, and the program in the tab would take it as a paste
-and not submit it. Where the session's own copy of the plugin is listening (see "Driving a
-session from inside it"), such a line is submitted there instead.
+A long line of plain text (over 40 characters, with no Escape or Tab) is a prompt, and the program
+in the tab would take it as a paste and not submit it. Where the session's own copy of the plugin
+is listening (see [Driving a session from inside it](#driving-a-session-from-inside-it)), such a
+line is submitted there instead.
 
 So `↓` then Enter moves down one choice and selects it, and a sentence then Enter submits it.
 
@@ -328,8 +342,8 @@ has ended, moved, or another program has its place, nothing is sent and the boar
 A Claude session outside tmux runs this plugin too, so the board can hand that copy your input.
 This works in any terminal, an IDE, or the desktop app.
 
-While the board shows such a session it watches it, and says so every few seconds. The watched
-session then does three things.
+While the board shows such a session it watches it, renewing its 30-second watch lease every
+10 seconds (`KEEPALIVE_MS`). The watched session then does three things.
 
 **It holds requests for you.** A permission request, or a question with one choice to make,
 appears in the band above that session's prompt, before Claude Code's own dialog opens:
@@ -374,14 +388,14 @@ An agent board in <session> is watching this session: it can send prompts here a
 ```
 
 `Stop being watched` ends it from that side. The board reads "That session declined to be
-watched." and that board is ignored for ten minutes.
+watched. It can be asked again in ten minutes." and that board is ignored for ten minutes.
 
 **Why a session does not answer.** The line under a watched session on the board says why:
 
 | The board reads | Because |
 | --------------- | ------- |
 | "This session and that one are in different permission modes (default and plan): Claude Code holds messages between them. Put both in the same mode." | Claude Code holds a message from a session in another mode for the person's approval, so the watching never starts |
-| "That session runs an older version of this plugin: reload its plugins." | Instructions are signed from 0.11.0 on, and an earlier version cannot read them. The board sends that session nothing |
+| "That session runs an older version of this plugin: reload its plugins." | Signed instructions require a peer whose presence file advertises a plugin `version` (present in standalone `0.1.0+` and pre-standalone `0.11.0+`). The board sends an unsigned copy nothing |
 | "No answer yet." | Neither of those is known to be the cause |
 
 A session's mode and version reach the board through the scan, so a change can take up to two
@@ -389,11 +403,13 @@ scan intervals to show.
 
 #### How instructions are protected
 
-- Each instruction is signed (HMAC-SHA-256) with a secret kept in `secret-v2` in the plugin's
-  state folder. The secret is 32 random bytes and is never sent.
-- The signature covers the receiving session, the sending session, the time and a number used
-  once. A copy sent again, one made for another session, and one older than 30 seconds are
-  refused.
+- Each instruction is signed (HMAC-SHA-256) with a secret kept in `secret-v2` (`v2.<64 hex>`) in
+  the plugin's state folder. The secret is 32 random bytes from `crypto.getRandomValues` (falling
+  back to `/dev/urandom` via `od`) and is never sent.
+- The signature covers the format version, the receiving session, the sending session, the time
+  and a nonce. A replay, one made for another session, one older than 30 seconds (`MAX_AGE_MS`),
+  or one more than 5 seconds in the future (`MAX_SKEW_MS`) is refused, and the replay floor starts
+  at plugin load time.
 - A session obeys only the board that watches it. A prompt, an interrupt or an answer from any
   other session is ignored, even if that session holds the secret.
 - A message with the plugin's mark that fails any check is dropped and never shown to the
@@ -418,4 +434,4 @@ sessions. A cloud session cannot see them.
 `o` switches your terminal to the session's real pane. That works only when Claude Code itself
 runs inside tmux; otherwise the board tells you the `tmux attach` command to run.
 
-See also [Scopes, Discovery & Spawning](scopes-and-spawning.md) and [State Files, Settings & Limits](configuration-and-state.md).
+See also [Harness Coordinator Overview](../getting-started/overview.md), [Scopes, Discovery & Spawning](scopes-and-spawning.md), [State Files, Settings & Limits](configuration-and-state.md), and [Surface Parity & View Architecture](../architecture/parity-and-views.md).
