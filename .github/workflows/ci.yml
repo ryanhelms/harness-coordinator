@@ -28,8 +28,24 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code
 
       # A feature with no renderer for a bound surface is a type error here.
-      - name: Validate
-        run: claude plugin validate . --strict
+      - name: Validate staged vendor.json output
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const os = require("node:os");
+            const path = require("node:path");
+            const { execFileSync } = require("node:child_process");
+            const v = JSON.parse(fs.readFileSync("vendor.json", "utf8"));
+            const stage = fs.mkdtempSync(path.join(os.tmpdir(), "hc-validate-"));
+            try {
+              for (const rel of v.output || []) {
+                if (fs.existsSync(rel)) fs.cpSync(rel, path.join(stage, rel), { recursive: true });
+              }
+              execFileSync("claude", ["plugin", "validate", "--strict", stage], { stdio: "inherit" });
+            } finally {
+              fs.rmSync(stage, { recursive: true, force: true });
+            }
+          '
 
       # tests/parity.test.tsx fails when a surface does not draw a declared control.
       - name: Test

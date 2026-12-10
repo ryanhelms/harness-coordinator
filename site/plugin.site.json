@@ -1,0 +1,80 @@
+{
+  "name": "harness-coordinator",
+  "displayName": "Harness Coordinator",
+  "version": "0.1.0",
+  "headline": "Live operator board for local agent sessions",
+  "summary": "Tracks every Claude, Codex, and Aider session on your machine, mirrors live terminals, surfaces who needs you, and sends scoped briefs.",
+  "marketplace": "ryanhelms/marketplace",
+  "marketplaceAlias": "ryanhelms",
+  "repository": "https://github.com/ryanhelms/harness-coordinator",
+  "license": "MIT",
+  "customDomain": "harness-coordinator.helms.ai",
+  "harnesses": [
+    {
+      "id": "claude",
+      "label": "Claude Code",
+      "command": "/plugin install harness-coordinator --marketplace ryanhelms/marketplace",
+      "note": "Requires Claude Code 2.1.337+ on macOS or Linux."
+    },
+    {
+      "id": "codex",
+      "label": "OpenAI Codex",
+      "command": "codex plugin marketplace add https://github.com/ryanhelms/marketplace",
+      "note": "Discovers active Codex sessions automatically alongside Claude and Aider."
+    },
+    {
+      "id": "antigravity",
+      "label": "Google Antigravity",
+      "command": "cp -R plugins/harness-coordinator ~/.gemini/config/plugins/harness-coordinator",
+      "note": "Monitors local sessions via ps, tmux, and macOS Terminal.app tabs."
+    }
+  ],
+  "capabilities": [
+    {
+      "kind": "command",
+      "name": "/agent-board",
+      "summary": "Open the live fleet board beside chat or focus directly on one named agent session."
+    },
+    {
+      "kind": "plugin",
+      "name": "Live status line",
+      "summary": "Shows real-time fleet counts (working, waiting, idle) and inline 'N need you' indicators."
+    },
+    {
+      "kind": "plugin",
+      "name": "Stall & wait notices",
+      "summary": "Notifies once across the fleet when any session waits for input or stalls, with optional sound and reminders."
+    },
+    {
+      "kind": "plugin",
+      "name": "Live terminal mirror",
+      "summary": "Streams tmux and macOS Terminal.app session output live and forwards only the keys you type."
+    },
+    {
+      "kind": "plugin",
+      "name": "Scoped coordinators",
+      "summary": "Groups sessions into named scopes with a coordinator header and confirmed agent-bus briefs."
+    }
+  ],
+  "quickstart": [
+    {
+      "title": "Install from ryanhelms/marketplace",
+      "command": "claude plugin marketplace add ryanhelms/marketplace && claude plugin install harness-coordinator@ryanhelms"
+    },
+    {
+      "title": "Open the live board inside Claude Code",
+      "command": "/agent-board"
+    },
+    {
+      "title": "Run local plugin validation and atom checks",
+      "command": "claude plugin test . && node scripts/check-atoms.mjs"
+    }
+  ],
+  "releases": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-09",
+      "summary": "Initial standalone release with live session board, tmux/Terminal mirroring, scope coordinators, and harness-coordinator.helms.ai."
+    }
+  ]
+}
