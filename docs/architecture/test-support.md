@@ -1,3 +1,15 @@
+---
+type: Reference
+title: Hook Test Machine
+description: Shared pretend machine in tests/support/ used across hook test suites to simulate agents, tmux, Terminal.app, fs, and clocks.
+status: stable
+tags: [testing, support, hooks, fixtures]
+generated:
+  by: plugin-forge/0.4.0
+  at: "2026-12-10T21:25:00Z"
+stale_after: "2027-06-10T00:00:00Z"
+---
+
 # One pretend machine for the hook tests
 
 Six test files each built their own pretend machine. They now share one, in
@@ -302,3 +314,5 @@ The shared machine broken, tests untouched:
   above), not by a test of its own.
 - **No version bump or changelog entry** in the change that made the machine.
   It was limited to `tests/` and this note. The counts above are from that change.
+
+See also [Hooks Layout & Validator Report](hooks-layout.md) and [State Files, Settings & Limits](../guides/configuration-and-state.md).

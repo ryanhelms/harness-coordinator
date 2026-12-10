@@ -1,3 +1,15 @@
+---
+type: Architecture
+title: Pure Libraries
+description: Pure zero-I/O modules (layout, lock, notify, errors, sign) imported by hooks and views with design invariants and limits.
+status: stable
+tags: [architecture, libraries, signing, layout, locking]
+generated:
+  by: plugin-forge/0.4.0
+  at: "2026-12-10T21:25:00Z"
+stale_after: "2027-06-10T00:00:00Z"
+---
+
 # Pure libraries: all adopted in 0.11.0
 
 No library is left unadopted. 0.10.0 added `lib/layout.ts`, `lib/notify.ts`, `lib/lock.ts` and
@@ -84,3 +96,5 @@ Adopted through `lib/hands.ts`, which signs and checks every instruction. Messag
 A message signed with another secret is reported in a toast by that secret's fingerprint, never
 the secret itself. `hooks/hands.tsx` also imports `fingerprint` for `rotateSecret`, which has no
 caller yet.
+
+See also [Hooks Layout & Validator Report](hooks-layout.md) and [Hook Test Machine](test-support.md).

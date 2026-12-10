@@ -1,0 +1,168 @@
+---
+type: Reference
+title: State Files, Settings & Limits
+description: Local state files, user and repository settings, notification/reminder configuration, known limits, and test commands.
+status: stable
+tags: [settings, configuration, state, notifications, limits]
+generated:
+  by: plugin-forge/0.4.0
+  at: "2026-12-10T21:25:00Z"
+stale_after: "2027-06-10T00:00:00Z"
+---
+
+# State Files, Settings & Limits
+
+## State files
+
+| File | Holds |
+| ---- | ----- |
+| `~/.local/state/harness-coordinator/snapshot.json` | The last scan: each session's state, scope and state history, the leases, presence records and "not now" answers, and the notices to tell. One session scans; the others read this file |
+| `~/.local/state/harness-coordinator/scan-lock.json` | Which session scans, and until when |
+| `~/.local/state/harness-coordinator/registry/*.json` | One lease per scope: which session coordinates it |
+| `~/.local/state/harness-coordinator/presence/*.json` | One per running session: its bus name, its permission mode and plugin version, its model and effort, that it can be driven from a board, and the last notice it told |
+| `~/.local/state/harness-coordinator/status/*.json` | One per running session: what it is doing, written by itself when that changes |
+| `~/.local/state/harness-coordinator/declines/*.json` | One per "Not now" answer to a coordinator offer, until it ends |
+| `~/.local/state/harness-coordinator/secret-v2` | The secret that signs each instruction between two sessions. It is never sent |
+| `~/.local/state/harness-coordinator/sends/*.json` | One per brief sent: sender, target, time, subject and text. The newest 200 are kept |
+| `~/.local/state/harness-coordinator/spawns/*.json` | One per scope where the plugin started a coordinator: the scope, the time, the session's name and background id, and whether it failed, was seen and ended. It decides the role and the next automatic start |
+
+`XDG_STATE_HOME` moves the folder. No screen text is stored: only a hash of it.
+
+Files left behind by sessions that have ended are removed: presence and status files about ten
+minutes later, leases of sessions that no longer run, and "not now" answers that have run out. A
+lease file that cannot be read is removed after a minute, so it does not block its scope. The
+`secret` file of versions before 0.11.0 is left alone and no longer read.
+
+Every file is checked field by field when it is read, so a damaged one cannot stop a session.
+A scan that could not list the sessions drops nobody: a session leaves the list after two
+good scans in a row do not find it. A snapshot written by a newer version of the plugin is
+read and not replaced.
+
+## Settings
+
+Everything is optional. Three layers are read. Where two may set a field, the later one wins.
+
+1. The plugin's install screen: notifications, sound, reminder and scan interval. These are your
+   own settings.
+2. `~/.config/harness-coordinator/config.json`: your own settings.
+3. `.harness-coordinator.json` in the session's folder or up to four parent folders:
+   what the repository you work in wants to say about its own sessions.
+
+| Install-screen setting | Choices | Same as |
+| ---------------------- | ------- | ------- |
+| Notifications | `on` (default), `off` | `notify.enabled` |
+| Sound | `off` (default), `chime`, `speak` | `notify.sound` |
+| Reminder after (minutes) | `0`, `10` (default), `20`, `30`, `60` | `notify.reminderMinutes` |
+| Scan every (seconds) | `15`, `30` (default), `60`, `120` | `intervalSeconds` |
+
+A repository's file is data about its sessions and nothing more. Fields that can run a
+program or take a decision away from you are read from your own file only, and ignored in a
+repository's: `intervalSeconds`, `extraAgents`, `board.typeOnOpen`, `board.input`,
+`bus.enabled`, `bus.command`, `notify.sound`, `coordination.confirmDispatch` and
+`coordination.spawn`. They
+are marked "yours only" below.
+
+```json
+{
+  "intervalSeconds": 30,
+  "notify": true,
+  "stalledScans": 10,
+  "ignore": ["^scratch-"],
+  "extraAgents": [{ "kind": "helper", "pattern": "^my-agent$" }],
+  "waiting": ["approve\\?"],
+  "working": ["processing"],
+  "board": { "typeOnOpen": true, "header": true, "input": "auto" },
+  "bus": { "enabled": true, "pollSeconds": 15 },
+  "hierarchy": { "order": ["config", "name", "folder"], "nameScope": "^(?<scope>[a-z]+)-" },
+  "coordination": { "mode": "suggest", "minSessions": 3, "candidates": ["^lead-"], "spawn": "ask" },
+  "scope": "storefront",
+  "coordinator": ["^lead-storefront$"],
+  "children": ["^storefront-"]
+}
+```
+
+| Field | Meaning |
+| ----- | ------- |
+| `intervalSeconds` | Yours only. Seconds between scans, 5 to 3600. A change applies at the next session start or plugin reload. |
+| `notify` | `false` turns notifications off and keeps the status line. It may also be an object; see below. |
+| `stalledScans` | Scans with an unchanged screen before a busy agent is called stalled. |
+| `ignore` | Patterns: a session whose name or folder matches is hidden. |
+| `extraAgents` | Yours only. More agent programs to find, matched on the program name (`node tool.js` counts as `tool`). |
+| `waiting`, `working` | Screen text that means "needs you" or "busy", added to the built-in lists. |
+| `board.typeOnOpen` | Yours only. `true` (default): opening a session on the board types into it at once. `false`: it opens read-only, and `t` starts typing. |
+| `board.header` | `true` (default) shows the header. |
+| `board.input` | Yours only. `auto` (default) draws the board for a mouse where the surface reports clicks. `mouse` or `keys` forces one. |
+| `bus.enabled` | Yours only. `false` turns briefs off: no bus name, no wake-ups, no `dispatch` tool. |
+| `bus.command` | Yours only. How to run agent-bus, as a list, for example `["node", "/path/to/agent-bus"]`. Found among the installed plugins when absent. |
+| `bus.pollSeconds` | Seconds between looks at this session's inbox, 5 to 600. Default 15. |
+| `hierarchy.order` | The resolvers to try, in order. Default: `config`, `name`, `folder`. |
+| `hierarchy.nameScope` | A pattern for the `name` resolver. The scope is its group named `scope`, or its first group. |
+| `coordination.mode` | `suggest` (default) asks the best candidate. `auto` lets it take the role. `off` never chooses one. |
+| `coordination.minSessions` | Sessions a scope needs before it gets a coordinator. Default 3. |
+| `coordination.candidates` | Name patterns that mark a preferred coordinator. |
+| `coordination.confirmDispatch` | Yours only. `false` lets coordinators send briefs without asking you, in every scope. Default: ask. |
+| `coordination.spawn` | Yours only. `never`: no start control. `ask` (default): the board starts a session after you confirm. `auto`: the same, and a coordinator is started for a scope that needs one. See "Starting a session". |
+| `scope` | Repo file only: the name of the scope for sessions under this folder. |
+| `coordinator` | Repo file only: name patterns for the session that coordinates this scope. |
+| `children` | Repo file only: name patterns for the scopes beneath this one. |
+
+### Notices, sound and reminders
+
+`notify` can be `true`, `false`, or an object:
+
+```json
+{ "notify": { "enabled": true, "sound": "chime", "reminderMinutes": 10 } }
+```
+
+- `enabled`: whether you get notices at all. This is the same as `notify: true` or `false`.
+- `sound`: `"off"` (the default), `"chime"` (a short two-note sound) or `"speak"` (the notice read
+  aloud, such as "claude worker-b needs you"). Yours only.
+  - Only the one session that tells you the notice plays the sound.
+  - On a machine with no sound player or speech, nothing plays.
+- `reminderMinutes`: how long a session may wait before you get a second notice. The default is
+  `10`; `0` turns it off. The scanning session's setting applies to every session.
+
+Once the session stops waiting, the plugin takes both notices back where your notifications can
+be taken back, such as the desktop app. A terminal cannot take a notice back. Only the session
+that told a notice can take it back.
+
+An older version of the plugin reads `notify` only as `true` or `false`. It ignores the object and
+keeps notifying.
+
+### What a repository's file speaks for
+
+`scope`, `coordinator` and `children` speak for one scope: the one the file names, or the one
+rooted at the file's folder. `coordination` applies to every scope beneath the file.
+
+A pattern that is not a valid regular expression is skipped. So is one that could stall the scan:
+a repeat inside a repeated group such as `(a+)+`, alternatives inside a repeated group such as
+`(a|b)+`, or a backreference. Write `[ab]+` in place of `(a|b)+`.
+
+## Limits
+
+- It runs only while a Claude Code session with the plugin is open. It is not a daemon.
+- A coordinator's one power is to send briefs to its scope. It cannot type into a session.
+- A wake-up starts a turn in the receiving session, which uses that session's model and budget.
+- The desktop drawing passes the plugin's tests but has not been used in the desktop app yet.
+- A Claude session that runs this plugin reports its own state change within seconds. Any other
+  session's change reaches the list at the next scan, up to 30 seconds later. Only the Live tab
+  is immediate.
+- Sessions on 0.11.0 and on an earlier version cannot drive each other. Reload plugins in both.
+- Screen reading is a heuristic: it matches text such as a permission question or an
+  interrupt hint. Add patterns for an agent whose screen it misreads.
+- Only Claude sessions report their own state. Other agents need a tmux pane.
+- It does not run in headless (`-p`) sessions, except for `/agent-sessions`.
+- It is a Claude Code plugin. It is also listed in the Codex catalog because this marketplace's checks
+  require every plugin in both; in Codex it does nothing.
+
+## Test
+
+```bash
+claude plugin validate plugins/harness-coordinator --strict
+claude plugin test plugins/harness-coordinator
+node plugins/harness-coordinator/scripts/check-atoms.mjs
+```
+
+The tests use synthetic session names and folders only.
+
+See also [Harness Coordinator Overview](../getting-started/overview.md) and [Hook Test Machine](../architecture/test-support.md).

@@ -1,3 +1,15 @@
+---
+type: Architecture
+title: Hooks Layout & Validator Report
+description: Modular split of hooks/register.tsx across state, scan, bus, hands, mirror, board, and spawn with call matrix and hook order.
+status: stable
+tags: [architecture, hooks, validator, atoms]
+generated:
+  by: plugin-forge/0.4.0
+  at: "2026-12-10T21:25:00Z"
+stale_after: "2027-06-10T00:00:00Z"
+---
+
 # Split of `hooks/register.tsx` into parts
 
 This note was written for the split in 0.10.0. The tables of files, calls and hooks, and the
@@ -264,3 +276,5 @@ The hook order is unchanged: the new part registers no hook. The new state file 
 
 After any change, run both commands from the repository root and compare the validator's
 "hooks:", "calls:", "state writes:" and "state reads:" lines with the ones above.
+
+See also [Pure Libraries](pure-libraries.md) and [Hook Test Machine](test-support.md).
