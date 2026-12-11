@@ -188,3 +188,46 @@ test('agent-invocation@0.1 provider serves sessions and falls back cleanly when 
   expect(pc.calls.some(argv => argv[0] === 'claude' && argv[1] === 'agents')).toBe(true)
   expect(pc.snapshot()?.sessions.some(s => s.name === 'lane-b')).toBe(true)
 })
+
+test('SPI discovery cache avoids repeated FS scans when absent and picks up live additions after TTL', async ($, on) => {
+  const clock = mock.clock(on)
+  const pc = machine(on, {
+    agents: AGENTS,
+    ps: '100 1 claude\n200 1 claude\n450 1 pi-agent --model sonnet',
+  })
+
+  await $.session.start(START)
+  await clock.settle()
+  // Four minutes of scans (8+ ticks) with absent SPI home: zero `fs.list` under SPI_HOME,
+  // and `.harness-spi.json` is cached across ticks.
+  await clock.advance(4 * 60_000)
+  expect(pc.lists.filter(path => path.startsWith(SPI_HOME))).toEqual([])
+  expect(pc.reads.filter(item => item.path.endsWith('/.harness-spi.json')).length).toBeLessThanOrEqual(2)
+  expect(pc.snapshot()?.sessions.some(s => s.kind === 'pi')).toBe(false)
+
+  // Install a harness-discovery@1 provider live on disk; picked up once absent TTL (5 min) elapses.
+  const regPath = `${HOME}/.config/harness-detection/registry.json`
+  pc.files.set(
+    `${SPI_HOME}/contracts/harness-discovery@1/providers/live-disc.json`,
+    JSON.stringify({
+      spiVersion: '0.2',
+      contract: 'harness-discovery@1',
+      contractVersion: '1.0.0',
+      id: 'live-disc',
+      enabled: true,
+      priority: 100,
+      features: ['detect'],
+      transport: 'state',
+      state: { registryFile: regPath },
+    }),
+  )
+  pc.files.set(
+    regPath,
+    JSON.stringify({
+      detectedIds: ['pi'],
+      harnesses: { pi: { id: 'pi', configDir: '~/.pi', detected: true, metadata: { binaries: ['pi-agent'] } } },
+    }),
+  )
+  await clock.advance(2 * 60_000)
+  expect(pc.snapshot()?.sessions.some(s => s.kind === 'pi' && s.pid === 450)).toBe(true)
+})

@@ -177,18 +177,30 @@ export async function processList($: EngineInterface, state: State, now?: number
   return result
 }
 
+async function scanPrimarySessions($: EngineInterface, state: State, now: number) {
+  const invocationRes = await invokeSpi(
+    $,
+    state,
+    'agent-invocation@0.1',
+    'list-sessions',
+    { limit: 200 },
+    { requiredFeatures: ['list-sessions'], contractRange: '^0.1.0', now },
+  ).catch(() => undefined)
+  const spiSessions = invocationRes?.ok && Array.isArray(invocationRes.result?.sessions) ? parseSpiSessions(invocationRes.result.sessions) : undefined
+  // Fail-open fallback to `claude agents --json` when no `agent-invocation@0.1` provider answered.
+  const agents = spiSessions === undefined ? await run($, ['claude', 'agents', '--json']) : undefined
+  return { spiSessions, agents }
+}
+
 export async function scan($: EngineInterface, state: State, now: number): Promise<{ found: Found[]; failed: ScanFailures }> {
   const scopeRoot = state.cwd || null
-  const [discoveryRes, invocationRes, tmux, ps] = await Promise.all([
-    invokeSpi($, state, 'harness-discovery@1', 'detect', { scope: 'project', repoRoot: scopeRoot }, { requiredFeatures: ['detect'], contractRange: '^1.0.0' }).catch(() => undefined),
-    invokeSpi($, state, 'agent-invocation@0.1', 'list-sessions', { limit: 200 }, { requiredFeatures: ['list-sessions'], contractRange: '^0.1.0' }).catch(() => undefined),
+  const [discoveryRes, { spiSessions, agents }, tmux, ps] = await Promise.all([
+    invokeSpi($, state, 'harness-discovery@1', 'detect', { scope: 'project', repoRoot: scopeRoot }, { requiredFeatures: ['detect'], contractRange: '^1.0.0', now }).catch(() => undefined),
+    scanPrimarySessions($, state, now),
     run($, ['tmux', 'list-panes', '-a', '-F', TMUX_FORMAT]),
     processList($, state, now),
   ])
   const discoveredHarnesses = discoveryRes?.ok ? harnessesFromDiscovery(discoveryRes.result) : []
-  const spiSessions = invocationRes?.ok && Array.isArray(invocationRes.result?.sessions) ? parseSpiSessions(invocationRes.result.sessions) : undefined
-  // Fail-open fallback to `claude agents --json` when no `agent-invocation@0.1` provider answered.
-  const agents = spiSessions === undefined ? await run($, ['claude', 'agents', '--json']) : undefined
 
   const panes = tmux && tmux.exitCode === 0 ? parseTmuxPanes(tmux.stdout) : []
   const rows = ps && ps.exitCode === 0 ? parsePs(ps.stdout) : []

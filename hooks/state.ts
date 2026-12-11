@@ -1,7 +1,13 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Presence } from '../lib/bus'
-import type { SpiInjectedProvidersMap } from '../lib/spi'
+import type {
+  SpiContractId,
+  SpiInjectedProvidersMap,
+  SpiProviderRecord,
+  SpiUserBindingsFile,
+  SpiWorkspaceBindingsFile,
+} from '../lib/spi'
 import type { Settings } from '../lib/discover'
 import { describe, note, type ErrorLog } from '../lib/errors'
 import { BOARD_PANE } from '../lib/features'
@@ -154,6 +160,44 @@ export type ScanRounds = {
   needTimer?: { cancel: () => void }
 }
 
+export interface SpiCachedHome {
+  readonly at: number
+  readonly home?: string
+  readonly xdgConfigHome?: string
+  readonly spiHome?: string
+}
+
+export interface SpiCachedBind {
+  readonly at: number
+  readonly value?: string
+}
+
+export interface SpiCachedValue<T> {
+  readonly at: number
+  readonly value: T
+}
+
+export interface SpiCache {
+  home?: SpiCachedHome
+  homeInFlight?: Promise<SpiCachedHome>
+  binds: Partial<Record<SpiContractId, SpiCachedBind>>
+  bindsInFlight: Partial<Record<SpiContractId, { readonly at: number; readonly promise: Promise<string | undefined> }>>
+  spiHomeExists?: { readonly at: number; readonly spiHome: string; readonly exists: boolean }
+  spiHomeExistsInFlight?: { readonly spiHome: string; readonly at: number; readonly promise: Promise<boolean> }
+  userBindings?: { readonly at: number; readonly spiHome: string; readonly value: SpiUserBindingsFile | undefined }
+  userBindingsInFlight?: { readonly spiHome: string; readonly at: number; readonly promise: Promise<SpiUserBindingsFile | undefined> }
+  wsBindings: Map<string, SpiCachedValue<SpiWorkspaceBindingsFile | undefined>>
+  wsBindingsInFlight: Map<string, { readonly at: number; readonly promise: Promise<SpiWorkspaceBindingsFile | undefined> }>
+  providers: Map<string, { readonly at: number; readonly spiHome: string; readonly records: readonly SpiProviderRecord[] }>
+  providersInFlight: Map<string, { readonly spiHome: string; readonly at: number; readonly promise: Promise<readonly SpiProviderRecord[]> }>
+}
+
+export interface SpiState {
+  injected?: SpiInjectedProvidersMap
+  subscribedMessaging?: string
+  cache?: SpiCache
+}
+
 export type State = {
   /** The install screen's settings (the manifest's `userConfig`), as `register` was handed them. */
   options?: unknown
@@ -192,10 +236,7 @@ export type State = {
     timer?: { cancel: () => void }
   } & BusPart
   /** Optional SPI runtime overrides (e.g., injected mock providers in tests, subscription cache). */
-  spi?: {
-    injected?: SpiInjectedProvidersMap
-    subscribedMessaging?: string
-  }
+  spi?: SpiState
   /**
    * Driving a session from inside it. `watchers`: the boards watching this
    * session, each until a time. `held`: the request this session holds.

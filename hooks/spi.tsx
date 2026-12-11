@@ -27,14 +27,19 @@ import {
   type SpiProviderRecord,
   type SpiResolveResult,
   type SpiStateTransportConfig,
+  type SpiUserBindingsFile,
+  type SpiWorkspaceBindingsFile,
 } from '../lib/spi'
-import { readText, type State } from './state'
+import { readText, type SpiCache, type SpiCachedHome, type State } from './state'
 
 // EngineInterface ($) adapter for zero-dependency Harness SPI consumption.
 // All helper functions taking `$` are top-level function declarations so `claude plugin validate --strict`
 // traces capability and environment variable usage accurately.
 
 const EXEC_MAX_READS = 64
+const SPI_HOME_TTL_MS = 10 * 60 * 1000
+const SPI_FS_TTL_MS = 60 * 1000
+const SPI_ABSENT_TTL_MS = 5 * 60 * 1000
 
 export type SpiEnvironment = {
   readonly home?: string
@@ -46,24 +51,171 @@ export type SpiEnvironment = {
   readonly bindInvocation?: string
 }
 
+export type SpiResolveOptions = {
+  readonly requiredFeatures?: readonly string[]
+  readonly contractRange?: string | null
+  readonly workspaceRoot?: string | null
+  readonly now?: number
+}
+
+function spiCacheOf(state: State): SpiCache {
+  const spi = (state.spi ??= {})
+  return (spi.cache ??= {
+    binds: {},
+    bindsInFlight: {},
+    wsBindings: new Map(),
+    wsBindingsInFlight: new Map(),
+    providers: new Map(),
+    providersInFlight: new Map(),
+  })
+}
+
+function isFreshCache(at: number, now: number, ttlMs: number): boolean {
+  return now >= at && now - at < ttlMs
+}
+
 export async function readSpiEnv($: EngineInterface): Promise<SpiEnvironment> {
-  const [home, xdgConfigHome, explicitSpiHome, path, bindMessaging, bindDiscovery, bindInvocation] = await Promise.all([
+  const [home, xdgConfigHome, explicitSpiHome, bindMessaging, bindDiscovery, bindInvocation] = await Promise.all([
     $.env.get('HOME').catch(() => undefined),
     $.env.get('XDG_CONFIG_HOME').catch(() => undefined),
     $.env.get('HARNESS_SPI_HOME').catch(() => undefined),
-    $.env.get('PATH').catch(() => undefined),
     $.env.get('HARNESS_SPI_BIND_AGENT_MESSAGING_V1').catch(() => undefined),
     $.env.get('HARNESS_SPI_BIND_HARNESS_DISCOVERY_V1').catch(() => undefined),
     $.env.get('HARNESS_SPI_BIND_AGENT_INVOCATION_V0_1').catch(() => undefined),
   ])
   const spiHome = resolveSpiHomePath({ HARNESS_SPI_HOME: explicitSpiHome, XDG_CONFIG_HOME: xdgConfigHome, HOME: home })
-  return { home, xdgConfigHome, spiHome, path, bindMessaging, bindDiscovery, bindInvocation }
+  return { home, xdgConfigHome, spiHome, bindMessaging, bindDiscovery, bindInvocation }
 }
 
-function bindDirectiveFor(env: SpiEnvironment, contractId: SpiContractId): string | undefined {
-  if (contractId === 'agent-messaging@1') return env.bindMessaging
-  if (contractId === 'harness-discovery@1') return env.bindDiscovery
-  return env.bindInvocation
+async function fetchBaseSpiEnv($: EngineInterface, now: number): Promise<SpiCachedHome> {
+  const [home, xdgConfigHome, explicitSpiHome] = await Promise.all([
+    $.env.get('HOME').catch(() => undefined),
+    $.env.get('XDG_CONFIG_HOME').catch(() => undefined),
+    $.env.get('HARNESS_SPI_HOME').catch(() => undefined),
+  ])
+  const spiHome = resolveSpiHomePath({ HARNESS_SPI_HOME: explicitSpiHome, XDG_CONFIG_HOME: xdgConfigHome, HOME: home })
+  return { at: now, home, xdgConfigHome, spiHome }
+}
+
+async function cachedBaseSpiEnv($: EngineInterface, state: State, now: number): Promise<SpiCachedHome> {
+  const cache = spiCacheOf(state)
+  if (cache.home && isFreshCache(cache.home.at, now, SPI_HOME_TTL_MS)) return cache.home
+  if (cache.homeInFlight) return cache.homeInFlight
+  const pending = fetchBaseSpiEnv($, now).then(res => {
+    cache.home = res
+    return res
+  })
+  cache.homeInFlight = pending
+  try {
+    return await pending
+  } finally {
+    if (cache.homeInFlight === pending) cache.homeInFlight = undefined
+  }
+}
+
+async function readContractBindEnv($: EngineInterface, contractId: SpiContractId): Promise<string | undefined> {
+  if (contractId === 'agent-messaging@1') return $.env.get('HARNESS_SPI_BIND_AGENT_MESSAGING_V1').catch(() => undefined)
+  if (contractId === 'harness-discovery@1') return $.env.get('HARNESS_SPI_BIND_HARNESS_DISCOVERY_V1').catch(() => undefined)
+  return $.env.get('HARNESS_SPI_BIND_AGENT_INVOCATION_V0_1').catch(() => undefined)
+}
+
+async function cachedContractBindEnv($: EngineInterface, state: State, contractId: SpiContractId, now: number): Promise<string | undefined> {
+  const cache = spiCacheOf(state)
+  const hit = cache.binds[contractId]
+  if (hit && hit.at === now) return hit.value
+  const inflight = cache.bindsInFlight[contractId]
+  if (inflight && inflight.at === now) return inflight.promise
+  const pending = readContractBindEnv($, contractId).then(value => {
+    cache.binds[contractId] = { at: now, value }
+    return value
+  })
+  cache.bindsInFlight[contractId] = { at: now, promise: pending }
+  try {
+    return await pending
+  } finally {
+    if (cache.bindsInFlight[contractId]?.promise === pending) delete cache.bindsInFlight[contractId]
+  }
+}
+
+async function checkSpiHomeExists($: EngineInterface, spiHome: string): Promise<boolean> {
+  return $.fs.exists(spiHome).catch(() => false)
+}
+
+async function cachedSpiHomeExists($: EngineInterface, state: State, spiHome: string | undefined, now: number): Promise<boolean> {
+  if (!spiHome) return false
+  const cache = spiCacheOf(state)
+  const hit = cache.spiHomeExists
+  if (hit && hit.spiHome === spiHome && isFreshCache(hit.at, now, hit.exists ? SPI_FS_TTL_MS : SPI_ABSENT_TTL_MS)) {
+    return hit.exists
+  }
+  const inflight = cache.spiHomeExistsInFlight
+  if (inflight && inflight.spiHome === spiHome && inflight.at === now) return inflight.promise
+  const pending = checkSpiHomeExists($, spiHome).then(exists => {
+    cache.spiHomeExists = { at: now, spiHome, exists }
+    return exists
+  })
+  cache.spiHomeExistsInFlight = { spiHome, at: now, promise: pending }
+  try {
+    return await pending
+  } finally {
+    if (cache.spiHomeExistsInFlight?.promise === pending) cache.spiHomeExistsInFlight = undefined
+  }
+}
+
+async function readUserBindingsCached(
+  $: EngineInterface,
+  state: State,
+  spiHome: string | undefined,
+  spiHomePresent: boolean,
+  now: number,
+): Promise<SpiUserBindingsFile | undefined> {
+  if (!spiHome || !spiHomePresent) return undefined
+  const cache = spiCacheOf(state)
+  const hit = cache.userBindings
+  if (hit && hit.spiHome === spiHome && isFreshCache(hit.at, now, hit.value ? SPI_FS_TTL_MS : SPI_ABSENT_TTL_MS)) {
+    return hit.value
+  }
+  const inflight = cache.userBindingsInFlight
+  if (inflight && inflight.spiHome === spiHome && inflight.at === now) return inflight.promise
+  const pending = readText($, spiBindingsPath(spiHome)).then(raw => {
+    const value = parseUserBindings(raw)
+    cache.userBindings = { at: now, spiHome, value }
+    return value
+  })
+  cache.userBindingsInFlight = { spiHome, at: now, promise: pending }
+  try {
+    return await pending
+  } finally {
+    if (cache.userBindingsInFlight?.promise === pending) cache.userBindingsInFlight = undefined
+  }
+}
+
+async function readWsBindingsCached(
+  $: EngineInterface,
+  state: State,
+  wsRoot: string | null,
+  now: number,
+): Promise<SpiWorkspaceBindingsFile | undefined> {
+  if (!wsRoot) return undefined
+  const cleanRoot = wsRoot.replace(/\/+$/, '')
+  const cache = spiCacheOf(state)
+  const hit = cache.wsBindings.get(cleanRoot)
+  if (hit && isFreshCache(hit.at, now, hit.value ? SPI_FS_TTL_MS : SPI_ABSENT_TTL_MS)) {
+    return hit.value
+  }
+  const inflight = cache.wsBindingsInFlight.get(cleanRoot)
+  if (inflight && inflight.at === now) return inflight.promise
+  const pending = readText($, `${cleanRoot}/.harness-spi.json`).then(raw => {
+    const value = parseWorkspaceBindings(raw)
+    cache.wsBindings.set(cleanRoot, { at: now, value })
+    return value
+  })
+  cache.wsBindingsInFlight.set(cleanRoot, { at: now, promise: pending })
+  try {
+    return await pending
+  } finally {
+    if (cache.wsBindingsInFlight.get(cleanRoot)?.promise === pending) cache.wsBindingsInFlight.delete(cleanRoot)
+  }
 }
 
 export async function listSpiProviders($: EngineInterface, spiHome: string | undefined, contractId: SpiContractId): Promise<SpiProviderRecord[]> {
@@ -83,26 +235,93 @@ export async function listSpiProviders($: EngineInterface, spiHome: string | und
   return out
 }
 
+async function listSpiProvidersCached(
+  $: EngineInterface,
+  state: State,
+  spiHome: string | undefined,
+  spiHomePresent: boolean,
+  contractId: SpiContractId,
+  now: number,
+): Promise<readonly SpiProviderRecord[]> {
+  if (!spiHome || !spiHomePresent) return []
+  const cache = spiCacheOf(state)
+  const hit = cache.providers.get(contractId)
+  if (hit && hit.spiHome === spiHome && isFreshCache(hit.at, now, hit.records.length > 0 ? SPI_FS_TTL_MS : SPI_ABSENT_TTL_MS)) {
+    return hit.records
+  }
+  const inflight = cache.providersInFlight.get(contractId)
+  if (inflight && inflight.spiHome === spiHome && inflight.at === now) return inflight.promise
+  const pending = listSpiProviders($, spiHome, contractId).then(records => {
+    cache.providers.set(contractId, { at: now, spiHome, records })
+    return records
+  })
+  cache.providersInFlight.set(contractId, { spiHome, at: now, promise: pending })
+  try {
+    return await pending
+  } finally {
+    if (cache.providersInFlight.get(contractId)?.promise === pending) cache.providersInFlight.delete(contractId)
+  }
+}
+
 export async function resolveSpi<TContract extends SpiContractId>(
   $: EngineInterface,
   state: State,
   contractId: TContract,
-  options: { readonly requiredFeatures?: readonly string[]; readonly contractRange?: string | null; readonly workspaceRoot?: string | null } = {},
+  options: SpiResolveOptions = {},
 ): Promise<{ readonly env: SpiEnvironment; readonly resolution: SpiResolveResult<TContract> }> {
-  const env = await readSpiEnv($)
+  const now = options.now ?? (await $.clock.now())
+  const cache = spiCacheOf(state)
   const wsRoot = options.workspaceRoot ?? (state.cwd || null)
-  const [userRaw, wsRaw, records] = await Promise.all([
-    env.spiHome ? readText($, spiBindingsPath(env.spiHome)) : Promise.resolve(undefined),
-    wsRoot ? readText($, `${wsRoot.replace(/\/+$/, '')}/.harness-spi.json`) : Promise.resolve(undefined),
-    listSpiProviders($, env.spiHome, contractId),
+  const cleanRoot = wsRoot ? wsRoot.replace(/\/+$/, '') : null
+  const injected = state.spi?.injected?.[contractId]
+
+  // Fast path: when base env, absent spiHome, and workspace bindings are all fresh in cache
+  // and no injected provider exists, avoid spawning async FS/Promise.all work on hot scan ticks.
+  const cachedHome = cache.home && isFreshCache(cache.home.at, now, SPI_HOME_TTL_MS) ? cache.home : undefined
+  const cachedExists =
+    cachedHome?.spiHome &&
+    cache.spiHomeExists &&
+    cache.spiHomeExists.spiHome === cachedHome.spiHome &&
+    isFreshCache(cache.spiHomeExists.at, now, cache.spiHomeExists.exists ? SPI_FS_TTL_MS : SPI_ABSENT_TTL_MS)
+      ? cache.spiHomeExists
+      : undefined
+  const cachedWs = cleanRoot ? cache.wsBindings.get(cleanRoot) : undefined
+  const wsFresh = !cleanRoot || (cachedWs !== undefined && isFreshCache(cachedWs.at, now, cachedWs.value ? SPI_FS_TTL_MS : SPI_ABSENT_TTL_MS))
+  if (cachedHome && (cachedHome.spiHome === undefined || (cachedExists && !cachedExists.exists)) && wsFresh && injected === undefined) {
+    return {
+      env: { home: cachedHome.home, xdgConfigHome: cachedHome.xdgConfigHome, spiHome: cachedHome.spiHome },
+      resolution: resolveSpiSingleton(contractId, [], {
+        workspaceBinding: cachedWs?.value?.bindings?.[contractId] ?? null,
+        requiredFeatures: options.requiredFeatures,
+        contractRange: options.contractRange,
+      }),
+    }
+  }
+
+  const baseEnv = cachedHome ?? (await cachedBaseSpiEnv($, state, now))
+  const spiHomePresent = await cachedSpiHomeExists($, state, baseEnv.spiHome, now)
+  const [userBindings, wsBindings, records] = await Promise.all([
+    readUserBindingsCached($, state, baseEnv.spiHome, spiHomePresent, now),
+    readWsBindingsCached($, state, wsRoot, now),
+    listSpiProvidersCached($, state, baseEnv.spiHome, spiHomePresent, contractId, now),
   ])
-  const userBindings = parseUserBindings(userRaw)
-  const wsBindings = parseWorkspaceBindings(wsRaw)
+  const hasCandidates = records.length > 0 || injected !== undefined
+  const bindDirective = hasCandidates ? await cachedContractBindEnv($, state, contractId, now) : undefined
+  const env: SpiEnvironment = {
+    home: baseEnv.home,
+    xdgConfigHome: baseEnv.xdgConfigHome,
+    spiHome: baseEnv.spiHome,
+    ...(contractId === 'agent-messaging@1'
+      ? { bindMessaging: bindDirective }
+      : contractId === 'harness-discovery@1'
+        ? { bindDiscovery: bindDirective }
+        : { bindInvocation: bindDirective }),
+  }
   const resolution = resolveSpiSingleton(contractId, records, {
-    envDirective: bindDirectiveFor(env, contractId),
+    envDirective: bindDirective,
     userBinding: userBindings?.contracts?.[contractId] ?? null,
     workspaceBinding: wsBindings?.bindings?.[contractId] ?? null,
-    injected: state.spi?.injected?.[contractId],
+    injected,
     requiredFeatures: options.requiredFeatures,
     contractRange: options.contractRange,
   })
@@ -151,9 +370,10 @@ export async function invokeSpi<TContract extends SpiContractId, TOp extends Spi
   contractId: TContract,
   op: TOp,
   params: SpiOpParams<TContract, TOp>,
-  options: { readonly requiredFeatures?: readonly string[]; readonly contractRange?: string | null; readonly workspaceRoot?: string | null } = {},
+  options: SpiResolveOptions = {},
 ): Promise<SpiInvokeOutcome<SpiOpResult<TContract, TOp>>> {
-  const { env, resolution } = await resolveSpi($, state, contractId, options)
+  const now = options.now ?? (await $.clock.now())
+  const { env, resolution } = await resolveSpi($, state, contractId, { ...options, now })
   const chosen = resolution.provider
   if (!chosen) {
     return {
@@ -239,7 +459,6 @@ export async function invokeSpi<TContract extends SpiContractId, TOp extends Spi
         error: { code: 'UNAVAILABLE', message: `State file missing or unsupported op "${op}"`, retryable: true },
       }
     }
-    const now = await $.clock.now()
     const envelope = buildWireRequestEnvelope(contractId, op, params, {
       id: `hc-${now}-${op}`,
       contractVersion,
@@ -262,7 +481,6 @@ export async function invokeSpi<TContract extends SpiContractId, TOp extends Spi
         error: { code: 'UNAVAILABLE', message: 'exec transport not configured' },
       }
     }
-    const now = await $.clock.now()
     const envelope = buildWireRequestEnvelope(contractId, op, params, {
       id: `hc-${now}-${op}`,
       contractVersion,
@@ -287,16 +505,16 @@ export function messagingSpoolPath(stateDir: string): string {
   return `${stateDir}/events/message-received.jsonl`
 }
 
-export async function ensureMessagingSubscription($: EngineInterface, state: State): Promise<void> {
+export async function ensureMessagingSubscription($: EngineInterface, state: State, nowArg?: number): Promise<void> {
   if (!state.dir) return
-  const env = await readSpiEnv($)
+  const now = nowArg ?? (await $.clock.now())
+  const env = await cachedBaseSpiEnv($, state, now)
   if (!env.spiHome) return
   const subsDir = contractSubscriptionsDir(env.spiHome, 'agent-messaging@1')
   if (!subsDir) return
   const subPath = `${subsDir}/harness-coordinator.json`
   const spoolPath = messagingSpoolPath(state.dir)
   if (state.spi?.subscribedMessaging === subPath) return
-  const now = await $.clock.now()
   const payload = buildMessageReceivedSubscription({
     spoolPath,
     registeredAt: new Date(now).toISOString(),

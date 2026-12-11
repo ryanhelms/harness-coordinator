@@ -52,9 +52,11 @@ const busAtom = atom({ plugin: 'harness-coordinator', key: 'bus' } as const, BUS
 /** Resolve and initialize the active `agent-messaging@1` SPI provider (fail-open when none exists). */
 export async function findBus($: EngineInterface, state: State) {
   if (!state.settings.bus.enabled) return
+  const now = await $.clock.now()
   const { resolution } = await resolveSpi($, state, 'agent-messaging@1', {
     requiredFeatures: ['status', 'send'],
     contractRange: MESSAGING_CONTRACT_RANGE,
+    now,
   })
   if (!resolution.provider) return
 
@@ -64,14 +66,14 @@ export async function findBus($: EngineInterface, state: State) {
     'agent-messaging@1',
     'status',
     { identity: state.bus.busId ?? null },
-    { requiredFeatures: ['status', 'send'], contractRange: MESSAGING_CONTRACT_RANGE },
+    { requiredFeatures: ['status', 'send'], contractRange: MESSAGING_CONTRACT_RANGE, now },
   )
   if (!status.ok || status.result.connected === false) return
 
   state.bus.provider = status.provider
   state.bus.features = status.features
   state.bus.maxBodyBytes = status.result.maxBodyBytes ?? status.metadata?.maxBodyBytes
-  await ensureMessagingSubscription($, state).catch(() => undefined)
+  await ensureMessagingSubscription($, state, now).catch(() => undefined)
   await update($, busAtom, bus => ({ ...bus, isAvailable: true }))
 }
 
@@ -153,7 +155,7 @@ export async function checkInbox($: EngineInterface, state: State) {
       'agent-messaging@1',
       'inbox',
       { limit: 50, identity: busId },
-      { requiredFeatures: ['status', 'send'], contractRange: MESSAGING_CONTRACT_RANGE },
+      { requiredFeatures: ['status', 'send'], contractRange: MESSAGING_CONTRACT_RANGE, now },
     )
     if (inboxRes.ok && Array.isArray(inboxRes.result?.messages)) {
       collected.push(...inboxRes.result.messages)
@@ -207,7 +209,7 @@ export async function sendBrief($: EngineInterface, state: State, to: string, su
     'agent-messaging@1',
     'send',
     { to: payload.to, room: null, body: payload.body, correlationId },
-    { requiredFeatures: ['status', 'send'], contractRange: MESSAGING_CONTRACT_RANGE },
+    { requiredFeatures: ['status', 'send'], contractRange: MESSAGING_CONTRACT_RANGE, now: at },
   )
   if (!sent.ok || !sent.result.delivered) {
     const reason = sent.ok ? 'delivery refused' : sent.error.message
