@@ -19,8 +19,12 @@ const AGENTS: Agent[] = [
   { pid: 300, cwd: '/work/app', sessionId: 's-3', name: 'worker-c', status: 'working', startedAt: 3 },
 ]
 
-const bench = (on: On, clock: ReturnType<typeof mock.clock>, more: Partial<MachineOptions> = {}) =>
-  machine(on, { agents: AGENTS, ownConfig: AUTO, clock, ...more })
+const bench = (on: On, clock: ReturnType<typeof mock.clock>, more: Partial<MachineOptions> = {}) => {
+  const pc = machine(on, { agents: AGENTS, ownConfig: AUTO, clock, ...more })
+  // Spawn-auto tests advance hours of mock clock without an open board polling `glance` every 5s.
+  pc.it.uiPanes = []
+  return pc
+}
 
 const starts = (pc: ReturnType<typeof bench>) => pc.runs.filter(run => run.argv[0] === 'tmux' && run.argv[1] === 'new-session')
 

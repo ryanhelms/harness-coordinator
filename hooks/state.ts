@@ -158,6 +158,11 @@ export type ScanRounds = {
   /** The standing "need you" line as last shown, and the timer that keeps it from running out. */
   needText?: string
   needTimer?: { cancel: () => void }
+  /** Serialized atom snapshots last confirmed, so unchanged rounds skip redundant `read(atom)` IPC calls. */
+  busIdsText?: string
+  leasesText?: string
+  offerText?: string
+  declinedSynced?: boolean
 }
 
 export interface SpiCachedHome {

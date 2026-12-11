@@ -37,9 +37,9 @@ import { readText, type SpiCache, type SpiCachedHome, type State } from './state
 // traces capability and environment variable usage accurately.
 
 const EXEC_MAX_READS = 64
-const SPI_HOME_TTL_MS = 10 * 60 * 1000
+const SPI_HOME_TTL_MS = 60 * 60 * 1000
 const SPI_FS_TTL_MS = 60 * 1000
-const SPI_ABSENT_TTL_MS = 5 * 60 * 1000
+const SPI_ABSENT_TTL_MS = 30 * 60 * 1000
 
 export type SpiEnvironment = {
   readonly home?: string
@@ -72,6 +72,26 @@ function spiCacheOf(state: State): SpiCache {
 
 function isFreshCache(at: number, now: number, ttlMs: number): boolean {
   return now >= at && now - at < ttlMs
+}
+
+/**
+ * Synchronous fast-path check: returns true when `state.spi.cache` already knows
+ * within TTL that no provider exists for `contractId` and no injected provider
+ * is registered, so hot scan loops can skip `await invokeSpi(...)` completely.
+ */
+export function hasCachedNoSpiProvider(state: State, contractId: SpiContractId, now: number): boolean {
+  if (state.spi?.injected?.[contractId] !== undefined) return false
+  const cache = state.spi?.cache
+  if (!cache?.home || !isFreshCache(cache.home.at, now, SPI_HOME_TTL_MS)) return false
+  const spiHome = cache.home.spiHome
+  if (spiHome === undefined) return true
+  const existsHit = cache.spiHomeExists
+  if (!existsHit || existsHit.spiHome !== spiHome) return false
+  if (!isFreshCache(existsHit.at, now, existsHit.exists ? SPI_FS_TTL_MS : SPI_ABSENT_TTL_MS)) return false
+  if (!existsHit.exists) return true
+  const providersHit = cache.providers.get(contractId)
+  if (!providersHit || providersHit.spiHome !== spiHome || providersHit.records.length > 0) return false
+  return isFreshCache(providersHit.at, now, SPI_ABSENT_TTL_MS)
 }
 
 export async function readSpiEnv($: EngineInterface): Promise<SpiEnvironment> {

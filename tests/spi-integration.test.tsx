@@ -205,7 +205,7 @@ test('SPI discovery cache avoids repeated FS scans when absent and picks up live
   expect(pc.reads.filter(item => item.path.endsWith('/.harness-spi.json')).length).toBeLessThanOrEqual(2)
   expect(pc.snapshot()?.sessions.some(s => s.kind === 'pi')).toBe(false)
 
-  // Install a harness-discovery@1 provider live on disk; picked up once absent TTL (5 min) elapses.
+  // Install a harness-discovery@1 provider live on disk; picked up once absent TTL (30 min) elapses.
   const regPath = `${HOME}/.config/harness-detection/registry.json`
   pc.files.set(
     `${SPI_HOME}/contracts/harness-discovery@1/providers/live-disc.json`,
@@ -228,6 +228,6 @@ test('SPI discovery cache avoids repeated FS scans when absent and picks up live
       harnesses: { pi: { id: 'pi', configDir: '~/.pi', detected: true, metadata: { binaries: ['pi-agent'] } } },
     }),
   )
-  await clock.advance(2 * 60_000)
+  await clock.advance(31 * 60_000)
   expect(pc.snapshot()?.sessions.some(s => s.kind === 'pi' && s.pid === 450)).toBe(true)
 })

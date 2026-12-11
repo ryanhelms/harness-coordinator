@@ -214,8 +214,9 @@ async function trackStarts(
   if (!dir) return checked
   for (const scopeId of new Set((snapshot.spawns ?? []).map(item => item.scope))) {
     const path = spawnPath(dir, scopeId)
-    const version = (await $.fs.stat(path).catch(() => undefined))?.version
-    const record = version === undefined ? undefined : parseSpawnRecord(await readText($, path))
+    const [stat, raw] = await Promise.all([$.fs.stat(path).catch(() => undefined), readText($, path)])
+    const version = stat?.version
+    const record = version === undefined ? undefined : parseSpawnRecord(raw)
     const next = record && spawnUpdate(record, snapshot, now)
     if (!next) {
       checked.set(scopeId, { version, record })
@@ -246,10 +247,10 @@ async function trackStarts(
  * note alone.
  * `snapshot`: with each session's own latest state laid over it.
  */
-export async function autoStart($: EngineInterface, state: State, snapshot: Snapshot, leases: Lease[]) {
+export async function autoStart($: EngineInterface, state: State, snapshot: Snapshot, leases: Lease[], nowArg?: number) {
   const dir = state.dir
   if (!dir) return
-  const now = await $.clock.now()
+  const now = nowArg ?? (await $.clock.now())
   const checked = await trackStarts($, state, snapshot, now)
   if (state.settings.coordination.spawn !== 'auto') return
   const inFlight = (state.spawn ??= { inFlight: new Set() }).inFlight
