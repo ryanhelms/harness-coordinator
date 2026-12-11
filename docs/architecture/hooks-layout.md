@@ -6,19 +6,15 @@ status: stable
 tags: [architecture, hooks, validator, atoms]
 generated:
   by: plugin-forge/0.4.0
-  at: "2026-12-10T22:35:00Z"
-stale_after: "2027-06-10T00:00:00Z"
+  at: "2026-12-11T13:30:00Z"
+stale_after: "2027-06-11T00:00:00Z"
 ---
 
 # Split of `hooks/register.tsx` into parts
 
-This note was written for the split in pre-standalone `0.10.0`. The tables of files, calls and
-hooks, and the validator's lines, are kept current for the standalone `0.1.0` codebase (which
-carries the `0.10.0`–`0.13.0` internal milestones). "Changes in 0.11.0", "Changes in 0.12.0" and
-"Changes in 0.13.0" below summarize what each milestone added.
-
-The original split itself made no behaviour change (all 259 baseline tests passed untouched). At
-HEAD, the plugin test suite covers **707 passing tests across 59 files** (`claude plugin test .`).
+This note was written for the split in pre-standalone `0.10.0` and updated for `0.2.0` SPI adoption
+(`hooks/spi.tsx` + `lib/spi.ts`). At HEAD, the plugin test suite covers **720 passing tests across
+61 files** (`claude plugin test .`).
 
 ## Files, line counts, and what each owns
 
@@ -27,7 +23,8 @@ HEAD, the plugin test suite covers **707 passing tests across 59 files** (`claud
 | `hooks/register.tsx` | 126 | The entry. Builds the one state object of a `register` call. Holds `session.start` and `session.end`, which touch every part. Calls each part's register function. |
 | `hooks/state.ts` | 307 | The `State`, `Live` and `On` types, and each part's in-memory fields. `PANE`, `MIRROR_KEY`. The atom tags and the `bus` atom's first value. `run`, `readText`, and `problem` (notes a failure in the board's problems log; takes no `$`). Imports no part. |
 | `hooks/scan.tsx` | 858 | `loadSettings`, `factsOf`, `processList`, `scan`, the scan lock (`readLock`, `takeTurn`), the shared files (`readShared`, `readStatuses`, `removeDead`), `claim`, `settleRole`, `noteLostRole`, `tick`, `playNoticeSound`, `withdrawWaits`, `showNeedLine`, `publish`, `keepPresence`, `presencePath`, the rounds (`startRounds`, `oneRound`, `glance`), `noteOwn`, `takeOffer`, `declineOffer`, `release`. The notice events, the sound, the reminder and the status line are inside `tick` and `publish`. `registerScan` registers the `session.state` and `turn.step` hooks. |
-| `hooks/bus.tsx` | 317 | `roleNow`, `findBus`, `runBus`, `registerDispatch`, `offerDispatch` (the tool follows the role), `checkInbox` (the bell), `sendBrief`, `busView`, the `prompt.compose` and `prompt.submit` hooks that give the model its role note, and the `tool.run` hook of the `dispatch` tool with its two `ui.render` hooks. |
+| `hooks/bus.tsx` | ~225 | `roleNow`, `findBus`, `registerDispatch`, `offerDispatch` (the tool follows the role), `checkInbox` (CloudEvents spool + optional `agent-messaging@1` `inbox`), `sendBrief`, `busView`, the `prompt.compose` and `prompt.submit` hooks that give the model its role note, and the `tool.run` hook of the `dispatch` tool with its two `ui.render` hooks. |
+| `hooks/spi.tsx` | ~265 | Added in `0.2.0`. Top-level `$` adapter for Harness SPI v0.2 (`readSpiEnv`, `listSpiProviders`, `resolveSpi`, `invokeSpi`, `ensureMessagingSubscription`, `messagingSpoolPath`). Registers no hooks. |
 | `hooks/hands.tsx` | 496 | The secret (`makeSecret`, `readSecret`, `writeSecret`, `loadSecret`, `rotateSecret`, `refreshSecret`), `readMode`, `readVersion`, `tell`, `isWatched`, `isWatchedBy`, `report`, `showWatchers`, `declineWatching`, `noteStranger`, `isHoldOver`, `waitHeld`, `hold`, `obey`, `stopWatching`, `startWatching`, and the `session.receive`, `state.set` (engine mode), `tool.check`, `tool.call`, `turn.start` hooks. |
 | `hooks/mirror.tsx` | 913 | `askFrame`, `paint`, `paintFull`, `redrawText`, `repeatRead` (timed reads that back off), `stir`, `follow`, `stopMirror`, `startMirror`, `startTerminalMirror`, `checkBoard`, `setTyping`, `tabRefusal`, `lineKeyPressed`, `promptKeyPressed`, `bareKey`, `sendKey`, `sendText`, `textKeys`, `deliverSteps`, `queueSteps`, `opensFull`, `leaveTyping`, `canFull`, `shownName`, `enterFull`, `leaveFull`, `sendHeldKey`, `followTranscript`, and the `ui.message`, `ui.key`, `prompt.edit`, `ui.press`, `ui.close` and full-window `ui.render` hooks. |
 | `hooks/board.tsx` | 654 | `boardFailed`, `boardClosed`, `openAfterUpdate`, `boardOf`, `keepKeysForHeld`, `giveKeysToBoard`, `giveKeysBack`, `pageOf`, `header`, `openBoard`, `boardKnown`, `boardNow`, `jump`, `sendMessage`, `sameNav`, `apply`, `openStart` (0.13.0), `keyPressed`, `onKey`, `answer`, `openNeeding`, the two `command.run` hooks, `ui.close`, the two `Pane` render hooks, the `ui.scroll` hook, the `BesidePrompt` render and message hooks, and the `AbovePrompt` render hook. The cursor moves through `withCursor` in `lib/nav.ts`. |
@@ -248,7 +245,7 @@ The hook order is unchanged: the new part registers no hook. The new state file 
 
 - **Reads the machine, decides a role, writes a state file, raises a notice or the status line:**
   `scan.tsx`. Call `tick($, state, true)` from another part to ask for a scan now.
-- **Runs agent-bus, reads the inbox, sends or lists a brief:** `bus.tsx`.
+- **Resolves `agent-messaging@1`, checks CloudEvents spool/inbox, sends or lists a brief:** `bus.tsx` (via `spi.tsx`).
 - **An instruction between a board and a watched session, or holding a request:** `hands.tsx`. A
   new instruction kind goes in `lib/hands` first, then in `obey`.
 - **The live view, anything typed into a session, a timer that reads a screen or a transcript:**

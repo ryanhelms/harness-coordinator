@@ -6,8 +6,8 @@ status: stable
 tags: [settings, configuration, state, notifications, limits]
 generated:
   by: plugin-forge/0.4.0
-  at: "2026-12-10T22:35:00Z"
-stale_after: "2027-06-10T00:00:00Z"
+  at: "2026-12-11T13:30:00Z"
+stale_after: "2027-06-11T00:00:00Z"
 ---
 
 # State Files, Settings & Limits
@@ -24,6 +24,7 @@ stale_after: "2027-06-10T00:00:00Z"
 | `~/.local/state/harness-coordinator/declines/*.json` | One per "Not now" answer to a coordinator offer, until it ends |
 | `~/.local/state/harness-coordinator/secret-v2` | The secret (`v2.<64 hex>`) that signs each instruction between two sessions. It is never sent |
 | `~/.local/state/harness-coordinator/sends/*.json` | One per brief sent: sender, target, time, subject and text. The newest 200 are kept |
+| `~/.local/state/harness-coordinator/events/message-received.jsonl` | CloudEvents `message.received` subscription spool written for `agent-messaging@1` inbound deliveries |
 | `~/.local/state/harness-coordinator/spawns/*.json` | One per scope where the plugin started a coordinator: the scope, the time, the session's name and background id, and whether it failed, was seen and ended. Never auto-pruned; decides the role and the next automatic start |
 
 `XDG_STATE_HOME` moves the folder. No screen text is stored: only a hash of it.
@@ -95,8 +96,8 @@ are marked "yours only" below.
 | `board.header` | `true` (default) shows the header. |
 | `board.input` | Yours only. `auto` (default) draws the board for a mouse where the surface reports clicks. `mouse` or `keys` forces one. |
 | `bus.enabled` | Yours only. `false` turns briefs off: no bus name, no wake-ups, no `dispatch` tool. |
-| `bus.command` | Yours only. How to run agent-bus, as a list, for example `["node", "/path/to/agent-bus"]`. Found among the installed plugins when absent. |
-| `bus.pollSeconds` | Seconds between looks at this session's inbox, 5 to 600. Default 15 (backs off to 60 s when idle and quiet for 10 min). |
+| `bus.command` | Deprecated in `0.2.0` (kept `USER_ONLY` for safety); messaging now resolves exclusively via `agent-messaging@1` SPI. |
+| `bus.pollSeconds` | Seconds between inbound checks (`message.received` spool and optional `inbox` op), 5 to 600. Default 15 (backs off to 60 s when idle and quiet for 10 min). |
 | `hierarchy.order` | The resolvers to try, in order. Default: `config`, `name`, `folder`. |
 | `hierarchy.nameScope` | A pattern for the `name` resolver. The scope is its group named `scope`, or its first group. |
 | `coordination.mode` | `suggest` (default) asks the best candidate. `auto` lets it take the role. `off` never chooses one. |

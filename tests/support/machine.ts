@@ -2,7 +2,7 @@ import type { mock, TestBody } from 'claude-code/testing'
 
 import { encode, unsealed, type Instruction } from '../../lib/hands'
 import type { Lease, Snapshot } from '../../lib/model'
-import { BUS_ROOT, HOME, OWN_CONFIG, REPO_CONFIG, STATE } from './constants'
+import { HOME, OWN_CONFIG, REPO_CONFIG, SPI_HOME, STATE } from './constants'
 
 // The one pretend machine the hook tests run against. It stands for the engine:
 // it answers every event the hooks raise for a fake computer with some agent
@@ -36,14 +36,25 @@ const FRAME = '%begin 1 1 1\n\x1b[31mhello\x1b[0m\n%end 1 1 1\n%begin 2 2 1\n120
  * A pretend child process. `tmux`: a control-mode child, which answers each frame request with a
  * screen and a size. `cat`: the child a held request waits on, which prints back what is written to it.
  */
+export type WireReq = {
+  spi?: string
+  id?: string
+  contract?: string
+  contractVersion?: string
+  op: string
+  params: Record<string, unknown>
+}
+
 export type Kid = {
   argv: string[]
-  kind: 'tmux' | 'cat'
-  /** The tmux session a control-mode child attached to, as its argv names it (`=beta`); `''` for `cat`. */
+  kind: 'tmux' | 'cat' | 'spi'
+  /** The tmux session a control-mode child attached to, as its argv names it (`=beta`); `''` for `cat`/`spi`. */
   session: string
   isOpen: boolean
   pieces: string[]
   wake?: () => void
+  /** Buffer for partial NDJSON lines written to an SPI `exec` child. */
+  lineBuf?: string
 }
 
 export type MachineOptions = {
@@ -57,8 +68,10 @@ export type MachineOptions = {
   repoConfig?: Record<string, unknown>
   /** The person's own config file, at `OWN_CONFIG`. Written when given, or when `hasBus` is set. */
   ownConfig?: Record<string, unknown>
-  /** agent-bus is installed: the person's config names the `bus` command, and the machine answers it. */
+  /** agent-messaging@1 mock provider is installed via SPI descriptor. */
   hasBus?: boolean
+  /** Environment variables exposed via `$.env.get`. */
+  env?: Record<string, string | undefined>
   /** What `ps` prints. Default: every listed agent as a child of pid 1, in no terminal. */
   ps?: string
   /** What `tmux list-panes` prints. Default: nothing, so no session is in tmux. */
@@ -103,9 +116,14 @@ export type Knobs = {
   answer: string | undefined
   hasChild: boolean
   losesRace: boolean
-  /** agent-bus: what `bus inbox --json` prints, and the file names in this session's inbox folder. */
+  /** agent-messaging@1: what mock `inbox` op returns. */
   inbox: unknown[]
-  inboxNames: string[]
+  /** Optional `maxBodyBytes` reported by the mock `agent-messaging@1` provider. */
+  busMaxBodyBytes?: number
+  /** Environment overrides returned by `$.env.get`. */
+  env: Record<string, string | undefined>
+  /** Swappable SPI `exec` command handlers keyed by command name. */
+  spiExec: Record<string, (req: WireReq) => unknown>
   osascriptSays: string
   tabScreen: string
   // scan part: when a file was last written, by path, for `fs.stat` and `fs.list`. A path not listed: 0, as before.
@@ -126,8 +144,6 @@ export type Knobs = {
   // mirror part (full window): a script that acts on a tab takes this long, in ms (a macOS dialog it waits on). Absent: at once.
   osascriptMs?: number
   // bus part.
-  /** agent-bus: this session's inbox folder. `missing`: nothing has arrived yet. `unreadable`: it cannot be listed. */
-  inboxFolder: 'there' | 'missing' | 'unreadable'
   /** The tools `tool.list` lists, by full name. */
   toolList: string[]
   /** hands part: another session creates the secret file with this text just before this one's own write, once. */
@@ -160,10 +176,14 @@ export type Machine = {
   calls: string[][]
   /** spawn part: every `process.run`, as its argv and the folder it ran in (absent: the session's). */
   runs: { argv: string[]; cwd?: string }[]
-  /** Every agent-bus command: `as:<the agent it ran as>`, then its arguments. */
+  /** Every `agent-messaging@1` SPI call: `[providerOrCmd, op, ...args]`. */
   busCalls: string[][]
-  /** The agent-bus sends among `busCalls`. */
-  busSends: () => string[][]
+  /** Structured SPI `exec` calls captured by the machine. */
+  spiCalls: { command: string; req: WireReq }[]
+  /** The `send` calls among `spiCalls`. */
+  busSends: () => WireReq[]
+  /** Emit a `message.received` CloudEvent to the coordinator's subscription spool. */
+  emitMessageReceived: (data: Record<string, unknown>, time?: string) => void
   /** Every child opened, in order, open or closed. */
   kids: Kid[]
   /** The tmux sessions whose control-mode child is still open. */
@@ -248,8 +268,24 @@ export function machine(on: On, options: MachineOptions): Machine {
   // hands part: the file this version keeps its secret in (`secret` was the unsigned versions').
   if (options.secret !== undefined) put(`${STATE}/secret-v2`, options.secret)
   if (options.repoConfig) put(REPO_CONFIG, JSON.stringify(options.repoConfig))
-  if (options.ownConfig || options.hasBus) {
-    put(OWN_CONFIG, JSON.stringify({ ...options.ownConfig, ...(options.hasBus ? { bus: { command: ['bus'] } } : {}) }))
+  if (options.ownConfig) {
+    put(OWN_CONFIG, JSON.stringify(options.ownConfig))
+  }
+  if (options.hasBus) {
+    put(
+      `${SPI_HOME}/contracts/agent-messaging@1/providers/mock-messaging.json`,
+      JSON.stringify({
+        spiVersion: '0.2',
+        contract: 'agent-messaging@1',
+        contractVersion: '1.1.0',
+        id: 'mock-messaging',
+        enabled: true,
+        priority: 100,
+        features: ['status', 'send', 'inbox', 'ack', 'watch-events'],
+        transport: 'exec',
+        exec: { command: 'spi-messaging', args: ['--stdio'] },
+      }),
+    )
   }
   for (const [path, text] of options.files ?? []) put(path, text)
 
@@ -267,7 +303,8 @@ export function machine(on: On, options: MachineOptions): Machine {
     hasChild: options.hasChild ?? true,
     losesRace: options.losesRace ?? false,
     inbox: [],
-    inboxNames: [],
+    env: { ...(options.env ?? {}) },
+    spiExec: {},
     osascriptSays: options.terminal?.says ?? 'ok\n',
     tabScreen: options.terminal?.screen ?? 'a screen\n$ \n',
     mtimes: new Map(),
@@ -277,7 +314,6 @@ export function machine(on: On, options: MachineOptions): Machine {
     tmuxIsSilent: false,
     // mirror: end.
     // bus part.
-    inboxFolder: 'there',
     toolList: [],
     // spawn part.
     hasTmux: true,
@@ -294,6 +330,7 @@ export function machine(on: On, options: MachineOptions): Machine {
   const calls: string[][] = []
   const runs: { argv: string[]; cwd?: string }[] = []
   const busCalls: string[][] = []
+  const spiCalls: { command: string; req: WireReq }[] = []
   const kids: Kid[] = []
   const sent: string[] = []
   const blits: string[] = []
@@ -330,7 +367,10 @@ export function machine(on: On, options: MachineOptions): Machine {
   })
   // bus part: what the session's tool list holds, as the test says.
   on('tool.list', () => ({ value: it.toolList.map(name => ({ name, description: '', mcp: true })) }) as never)
-  on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
+  on('env.get', (_, e) => {
+    if (Object.prototype.hasOwnProperty.call(it.env, e.name)) return { value: it.env[e.name] }
+    return { value: e.name === 'HOME' ? HOME : undefined }
+  })
 
   // The session.
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -443,16 +483,10 @@ export function machine(on: On, options: MachineOptions): Machine {
   })
   on('fs.list', (_, e) => {
     lists.push(e.path)
-    // An agent's inbox on the bus is the bus's own folder, not on this disk.
-    // bus part: a folder that is not there, or cannot be listed.
-    if (e.path.startsWith(`${BUS_ROOT}/`) && e.path.endsWith('/inbox') && it.inboxFolder !== 'there') return { deny: it.inboxFolder } as never
-    if (e.path.startsWith(`${BUS_ROOT}/`) && e.path.endsWith('/inbox')) return { value: entries(it.inboxNames) }
     const below = [...files.keys()].filter(path => path.startsWith(`${e.path}/`)).map(path => path.slice(e.path.length + 1))
     return { value: entries(below.filter(name => !name.includes('/')), e.path) }
   })
-  // bus part: whether a path is there. An inbox on the bus answers as `it.inboxFolder` says.
   on('fs.exists', (_, e) => {
-    if (e.path.startsWith(`${BUS_ROOT}/`) && e.path.endsWith('/inbox')) return it.inboxFolder === 'unreadable' ? ({ deny: 'unreadable' } as never) : { value: it.inboxFolder === 'there' }
     return { value: files.has(e.path) || [...files.keys()].some(path => path.startsWith(`${e.path}/`)) }
   })
   on('fs.write', (_, e) => {
@@ -509,13 +543,6 @@ export function machine(on: On, options: MachineOptions): Machine {
       if (!reads && it.osascriptMs) await sleep(it.osascriptMs)
       return ran(reads ? it.tabScreen : it.osascriptSays)
     }
-    if (program === 'bus' && options.hasBus) {
-      const as = (e as { init?: { env?: Record<string, string> } }).init?.env?.AGENT_BUS_AGENT ?? ''
-      busCalls.push([`as:${as}`, ...e.argv.slice(1)])
-      if (sub === 'status') return ran(`agent:     x\nroot:      ${BUS_ROOT}\n`)
-      if (sub === 'inbox') return ran(JSON.stringify(it.inbox))
-      if (sub === 'send') return ran('sent 1234 HANDOFF')
-    }
     return ran('', 1)
   })
 
@@ -534,11 +561,13 @@ export function machine(on: On, options: MachineOptions): Machine {
     return kid
   }
   on('process.open', async (_, e) => {
-    const isCat = e.argv[0] === 'cat'
+    const prog = e.argv[0] ?? ''
+    const isCat = prog === 'cat'
+    const isSpi = prog === 'spi-messaging' || Object.prototype.hasOwnProperty.call(it.spiExec, prog)
     if (isCat && !it.hasChild) return { deny: 'no child here' } as never
-    const session = isCat ? '' : (e.argv[4] ?? '')
-    kids.push({ argv: [...e.argv], kind: isCat ? 'cat' : 'tmux', session, isOpen: true, pieces: isCat ? [] : [ATTACHED] })
-    if (!isCat && it.openMs) await sleep(it.openMs)
+    const session = isCat || isSpi ? '' : (e.argv[4] ?? '')
+    kids.push({ argv: [...e.argv], kind: isCat ? 'cat' : isSpi ? 'spi' : 'tmux', session, isOpen: true, pieces: isCat || isSpi ? [] : [ATTACHED] })
+    if (!isCat && !isSpi && it.openMs) await sleep(it.openMs)
     return { value: { token: `child-${kids.length}` } } as never
   })
   on('process.send', (_, e) => {
@@ -548,6 +577,53 @@ export function machine(on: On, options: MachineOptions): Machine {
       if (kid.isOpen) {
         kid.pieces.push(e.text)
         kid.wake?.()
+      }
+      return { value: undefined }
+    }
+    if (kid?.kind === 'spi') {
+      kid.lineBuf = (kid.lineBuf ?? '') + e.text
+      const nl = kid.lineBuf.indexOf('\n')
+      if (nl !== -1) {
+        const line = kid.lineBuf.slice(0, nl).trim()
+        kid.lineBuf = kid.lineBuf.slice(nl + 1)
+        const prog = kid.argv[0] ?? 'spi'
+        try {
+          const req = JSON.parse(line) as WireReq
+          spiCalls.push({ command: prog, req })
+          const custom = it.spiExec[prog]
+          if (custom) {
+            const resp = custom(req)
+            kid.pieces.push(`${JSON.stringify(resp)}\n`)
+          } else if (prog === 'spi-messaging') {
+            busCalls.push([prog, req.op, JSON.stringify(req.params)])
+            if (req.op === 'status') {
+              kid.pieces.push(
+                `${JSON.stringify({
+                  spi: '0.2',
+                  id: req.id,
+                  ok: true,
+                  provider: 'mock-messaging',
+                  result: {
+                    connected: true,
+                    identity: req.params.identity ?? null,
+                    transport: 'exec',
+                    ...(it.busMaxBodyBytes !== undefined ? { maxBodyBytes: it.busMaxBodyBytes } : {}),
+                  },
+                })}\n`,
+              )
+            } else if (req.op === 'inbox') {
+              kid.pieces.push(`${JSON.stringify({ spi: '0.2', id: req.id, ok: true, provider: 'mock-messaging', result: { messages: it.inbox } })}\n`)
+            } else if (req.op === 'send') {
+              kid.pieces.push(`${JSON.stringify({ spi: '0.2', id: req.id, ok: true, provider: 'mock-messaging', result: { delivered: true, messageId: '1234-msg' } })}\n`)
+            } else {
+              kid.pieces.push(`${JSON.stringify({ spi: '0.2', id: req.id, ok: false, provider: 'mock-messaging', error: { code: 'UNSUPPORTED_OP', message: `Unsupported op ${req.op}` } })}\n`)
+            }
+          }
+          kid.wake?.()
+        } catch (err) {
+          kid.pieces.push(`${JSON.stringify({ spi: '0.2', ok: false, error: { code: 'INVALID_REQUEST', message: String(err) } })}\n`)
+          kid.wake?.()
+        }
       }
       return { value: undefined }
     }
@@ -599,7 +675,24 @@ export function machine(on: On, options: MachineOptions): Machine {
     files,
     calls,
     busCalls,
-    busSends: () => busCalls.filter(argv => argv[1] === 'send'),
+    spiCalls,
+    busSends: () => spiCalls.filter(entry => entry.req.contract === 'agent-messaging@1' && entry.req.op === 'send').map(entry => entry.req),
+    emitMessageReceived: (data: Record<string, unknown>, time = '2026-12-11T00:00:00.000Z') => {
+      const spool = `${STATE}/events/message-received.jsonl`
+      const evt = {
+        spi: '0.2',
+        id: `evt-${String(data.id ?? Math.random())}`,
+        contract: 'agent-messaging@1',
+        type: 'message.received',
+        source: 'mock-messaging',
+        time,
+        subject: typeof data.to === 'string' ? data.to : null,
+        correlationId: typeof data.correlationId === 'string' ? data.correlationId : null,
+        data,
+      }
+      const prev = files.get(spool) ?? ''
+      put(spool, `${prev}${JSON.stringify(evt)}\n`)
+    },
     kids,
     open: () => kids.filter(kid => kid.kind === 'tmux' && kid.isOpen).map(kid => kid.session),
     sent,

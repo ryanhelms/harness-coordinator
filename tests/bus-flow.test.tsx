@@ -24,8 +24,7 @@ const bench = (on: On, options: { status?: string; files?: [string, string][] } 
     files: [presence('s-2', 'lane-b'), presence('s-3', 'lane-c'), ...(options.files ?? [])],
   })
 
-/** The inbox commands among everything agent-bus was asked. */
-const looks = (pc: { busCalls: string[][] }) => pc.busCalls.filter(argv => argv[1] === 'inbox').length
+const looks = (pc: { busCalls: string[][] }) => pc.busCalls.filter(call => call[1] === 'inbox').length
 
 const MINUTE = 60_000
 
@@ -52,10 +51,8 @@ test('the Messages tab says whether a brief was acknowledged: not yet, then the 
   }
   expect((await messages('lane-b'))?.text).toMatch(/^ · not acknowledged yet \(\d+s\)$/)
 
-  // lane-b acknowledges: agent-bus puts an ACK that names the brief in this session's inbox.
-  // The pretend agent-bus prints `sent 1234 ...`, so the brief's id begins with 1234.
-  pc.it.inboxNames = ['000000000001.json']
-  pc.it.inbox = [{ id: 'ack-1', from: 'lane-b', marker: 'ACK', subject: 'fix the build', reply_to: '1234-aaaa', handled: false }]
+  // lane-b acknowledges: provider delivers an ACK via CloudEvents message.received / inbox.
+  pc.emitMessageReceived({ id: 'ack-1', from: 'lane-b', marker: 'ACK', subject: 'fix the build', reply_to: '1234-msg', handled: false })
   await clock.advance(15_000)
   const done = await messages('lane-b')
   expect(done?.text).toMatch(/^ · acknowledged \d\d:\d\d$/)
@@ -71,30 +68,24 @@ test('the Messages tab says whether a brief was acknowledged: not yet, then the 
   expect((await messages('lane-b'))?.text).toMatch(/^ · acknowledged/)
 })
 
-test('an inbox folder that is there, or not there yet, is only listed: agent-bus is not run until something arrives', async ($, on) => {
+test('message.received CloudEvents wake the session without hitting inbox when empty, and inbox still catches queued messages', async ($, on) => {
   const clock = mock.clock(on)
   const pc = bench(on)
   await $.session.start(START)
   await clock.settle()
-  await clock.advance(5 * MINUTE)
-  expect(looks(pc)).toBe(0)
-
-  pc.it.inboxFolder = 'missing'
-  await clock.advance(5 * MINUTE)
-  expect(looks(pc)).toBe(0)
-
-  pc.it.inboxFolder = 'there'
-  pc.it.inboxNames = ['000000000001.json']
-  pc.it.inbox = [{ id: 'aaaaaaaa-1', from: 'lane-b', marker: 'QUESTION', subject: 'which branch', handled: false }]
   await clock.advance(MINUTE)
-  expect(looks(pc)).toBe(1)
+  expect(pc.prompts).toEqual([])
+
+  // CloudEvent delivered into subscription spool wakes the session once.
+  pc.emitMessageReceived({ id: 'aaaaaaaa-1', from: 'lane-b', marker: 'QUESTION', subject: 'which branch', handled: false })
+  await clock.advance(MINUTE)
   expect(pc.prompts.length).toBe(1)
+  expect(pc.prompts[0]?.text).toContain('- lane-b: QUESTION which branch')
 })
 
-test('an inbox folder that cannot be read: agent-bus is asked at each look, so the bell still rings', async ($, on) => {
+test('when the messaging provider supports inbox, periodic polling catches messages and respects backoff', async ($, on) => {
   const clock = mock.clock(on)
   const pc = bench(on, { status: 'working' })
-  pc.it.inboxFolder = 'unreadable'
   await $.session.start(START)
   await clock.settle()
   await clock.advance(MINUTE)
@@ -109,8 +100,6 @@ test('an inbox folder that cannot be read: agent-bus is asked at each look, so t
 test('an idle session with a quiet bus looks once a minute, and often again when a message arrives or it sends one', async ($, on) => {
   const clock = mock.clock(on)
   const pc = bench(on)
-  // An unreadable folder makes every look a command, which the machine records.
-  pc.it.inboxFolder = 'unreadable'
   await $.session.start(START)
   await clock.settle()
   const during = async (ms: number) => {
@@ -141,7 +130,6 @@ test('an idle session with a quiet bus looks once a minute, and often again when
 test('a session that is working keeps the fast rate however quiet the bus is', async ($, on) => {
   const clock = mock.clock(on)
   const pc = bench(on, { status: 'working' })
-  pc.it.inboxFolder = 'unreadable'
   await $.session.start(START)
   await clock.settle()
   await clock.advance(20 * MINUTE)
@@ -150,13 +138,14 @@ test('a session that is working keeps the fast rate however quiet the bus is', a
   expect(looks(pc) - before).toBeGreaterThanOrEqual(39)
 })
 
-test('a brief longer than agent-bus carries is refused before agent-bus is run, with its size', async ($, on) => {
+test('a brief longer than the provider maxBodyBytes is refused before send, with its size', async ($, on) => {
   const clock = mock.clock(on)
   const pc = bench(on)
+  pc.it.busMaxBodyBytes = 16384
   await $.session.start(START)
   await clock.settle()
   const said = JSON.stringify(await $.tool.run({ tool: TOOL, to: 'lane-b', subject: 'long', text: 'a'.repeat(16385) } as never))
-  expect(said).toContain('Not sent: the text is 16385 bytes and agent-bus carries at most 16384')
+  expect(said).toContain('Not sent: the text is 16385 bytes and mock-messaging carries at most 16384')
   expect(said).toContain('put the detail in a file')
   expect(pc.busSends()).toEqual([])
   expect(pc.asks).toEqual([])

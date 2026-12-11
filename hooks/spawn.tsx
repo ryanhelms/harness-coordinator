@@ -25,6 +25,7 @@ import {
 } from '../lib/spawn'
 import { spawnPath } from '../lib/state'
 import type { Starting } from '../types'
+import { invokeSpi } from './spi'
 import { problem, readText, type State } from './state'
 
 // Starting sessions: from the board after the person confirms, and a coordinator without asking
@@ -127,7 +128,19 @@ async function startSession($: EngineInterface, state: State, starting: Starting
   // `claude agents` for it. The run is not read with `$.process.spawn`: leaving that loop kills
   // the child, and the types do not say the daemon is spared.
   if (starting.how === 'background' && !printed) {
-    // `--all`: a short brief may have finished, or the session failed, before this look.
+    const spiRes = await invokeSpi(
+      $,
+      state,
+      'agent-invocation@0.1',
+      'list-sessions',
+      { limit: 200 },
+      { requiredFeatures: ['list-sessions'], contractRange: '^0.1.0' },
+    ).catch(() => undefined)
+    if (spiRes?.ok && Array.isArray(spiRes.result?.sessions)) {
+      const found = startedBackgroundId(JSON.stringify(spiRes.result.sessions), starting.name, since)
+      if (found) return { bgId: found }
+    }
+    // Fail-open fallback to `claude agents --json --all` when no `agent-invocation@0.1` provider answered.
     const listed = await runIn($, ['claude', 'agents', '--json', '--all'], starting.folder, LOOK_MS)
     const found = listed.exitCode === 0 ? startedBackgroundId(listed.stdout, starting.name, since) : undefined
     if (found) return { bgId: found }

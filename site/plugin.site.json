@@ -1,9 +1,9 @@
 {
   "name": "harness-coordinator",
   "displayName": "Harness Coordinator",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "headline": "Live operator board for local agent sessions",
-  "summary": "Tracks every Claude, Codex, Gemini, Aider, and opencode session on your machine, mirrors live terminals, surfaces who needs you, drives watched sessions securely, spawns scoped coordinators, and sends confirmed agent-bus briefs.",
+  "summary": "Tracks every Claude, Codex, Gemini, Aider, and opencode session on your machine, mirrors live terminals, surfaces who needs you, drives watched sessions securely, spawns scoped coordinators, and sends confirmed briefs over agent-messaging@1 SPI.",
   "marketplace": "ryanhelms/marketplace",
   "marketplaceAlias": "ryanhelms",
   "repository": "https://github.com/ryanhelms/harness-coordinator",
@@ -37,7 +37,7 @@
     {
       "kind": "tool",
       "name": "dispatch",
-      "summary": "Dynamically registered for scope coordinators when agent-bus is available; sends scoped, acknowledged HANDOFF briefs with operator confirmation."
+      "summary": "Dynamically registered for scope coordinators when an agent-messaging@1 SPI provider is available; sends scoped, acknowledged HANDOFF briefs with operator confirmation."
     },
     {
       "kind": "plugin",
@@ -74,6 +74,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.2.0",
+      "date": "2026-12-11",
+      "summary": "Migrated messaging, harness discovery, and session discovery onto zero-dependency Harness SPI consumers (agent-messaging@1 with message.received CloudEvents, harness-discovery@1, agent-invocation@0.1) with clean fail-open fallbacks, removing plugin-cache crawling and private inbox FS polling."
+    },
     {
       "version": "0.1.0",
       "date": "2026-12-09",

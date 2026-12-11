@@ -1,0 +1,38 @@
+{
+  "spiVersion": "0.2",
+  "plugin": "harness-coordinator",
+  "version": "0.2.0",
+  "provides": [],
+  "consumes": [
+    {
+      "contract": "agent-messaging@1",
+      "contractRange": "^1.0.0",
+      "cardinality": "singleton",
+      "required": false,
+      "requiredFeatures": ["status", "send"],
+      "fallback": "disabled-fail-open"
+    },
+    {
+      "contract": "harness-discovery@1",
+      "contractRange": "^1.0.0",
+      "cardinality": "singleton",
+      "required": false,
+      "requiredFeatures": ["detect"],
+      "fallback": "builtin-process-patterns"
+    },
+    {
+      "contract": "agent-invocation@0.1",
+      "contractRange": "^0.1.0",
+      "cardinality": "singleton",
+      "required": false,
+      "requiredFeatures": ["list-sessions"],
+      "fallback": "claude-agents-and-ps"
+    }
+  ],
+  "subscribes": [
+    {
+      "contract": "agent-messaging@1",
+      "events": ["message.received"]
+    }
+  ]
+}

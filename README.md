@@ -20,7 +20,7 @@ Or inside Claude Code: `/plugin install harness-coordinator@ryanhelms`.
 | Claude Code 2.1.337+ | Yes | The plugin turns itself off on older versions. |
 | macOS or Linux | Yes | Session discovery via `ps` and `tmux` (macOS adds Terminal.app AppleScript support). |
 | `tmux` | No | Live pane mirroring, typing, and screen reading for tmux sessions. |
-| [agent-bus](https://agent-bus.helms.ai/docs) | No | Briefs between coordinators and worker sessions. |
+| [`agent-messaging@1`](https://harness-spi.helms.ai/docs) SPI provider | No | Briefs between coordinators and worker sessions (for example `agent-bus`). |
 
 ## Documentation Map
 

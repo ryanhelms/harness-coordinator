@@ -1,5 +1,10 @@
 # Documentation Log
 
+## 2026-12-11
+
+- Migrated `harness-coordinator` to `0.2.0` with zero-dependency Harness SPI consumers (`lib/spi.ts`, `hooks/spi.tsx`, `capabilities.json`): `agent-messaging@1` + `message.received` CloudEvents subscription, `harness-discovery@1`, and `agent-invocation@0.1` with fail-open fallbacks, removing `~/.claude/plugins/cache/*/agent-bus` crawling, hardcoded `agent-bus` CLI flags, and private inbox FS polling.
+- Synchronized `0.2.0` across `.claude-plugin/plugin.json`, `capabilities.json`, `CHANGELOG.md`, `README.md`, `site/plugin.site.json`, `site/package.json`, and OKF 0.2 docs; added `tests/spi.test.ts`, `tests/spi-integration.test.tsx`, and `site/src/spi-hygiene.spec.ts`.
+
 ## 2026-12-10
 
 - Migrated canonical rulebook subscription to `ryanhelms/plugin-site-rulebook-hub` (`plugin-full` pack) and wired `.githooks/pre-commit` + `site/scripts/check-docs-precommit.mjs` (`check:rules`, `check:precommit`, `hooks:install`).

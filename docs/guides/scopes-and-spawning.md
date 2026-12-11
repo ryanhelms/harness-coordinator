@@ -6,8 +6,8 @@ status: stable
 tags: [scopes, discovery, spawning, coordinators]
 generated:
   by: plugin-forge/0.4.0
-  at: "2026-12-10T22:35:00Z"
-stale_after: "2027-06-10T00:00:00Z"
+  at: "2026-12-11T13:30:00Z"
+stale_after: "2027-06-11T00:00:00Z"
 ---
 
 # Scopes, Discovery & Spawning
@@ -16,8 +16,8 @@ stale_after: "2027-06-10T00:00:00Z"
 
 | Source | Gives |
 | ------ | ----- |
-| `claude agents --json` | Every Claude Code session: name, folder, pid, start time, and its own state (`idle`, `working`, `waiting`), plus a background session's kind and short `id` |
-| `ps -axo pid=,ppid=,tty=,args=` | Other agent programs: `codex`, `aider`, `gemini`, `opencode`, plus any custom `extraAgents` (matched directly or behind `node`, `bun`, `deno`, `python`, `python3`, `npx`), and the model/effort each was started with (`--model`, `-m` for codex/gemini/opencode, Codex `model_reasoning_effort`) |
+| `agent-invocation@0.1` SPI (`list-sessions`), falling back to `claude agents --json` | Every Claude Code or SPI-registered session: name, folder, pid, start time, and its own state (`idle`, `working`, `waiting`), plus a background session's kind and short `id` |
+| `harness-discovery@1` SPI (`detect`) + `ps -axo pid=,ppid=,tty=,args=` | Discovered harness binaries and built-in agent programs (`codex`, `aider`, `gemini`, `opencode`, plus any custom `extraAgents`, matched directly or behind `node`, `bun`, `deno`, `python`, `python3`, `npx`), and the model/effort each was started with (`--model`, `-m` for codex/gemini/opencode, Codex `model_reasoning_effort`) |
 | `tmux list-panes`, `tmux capture-pane` | Which pane a session runs in, and the last 30 lines (`-S -30`, up to 12 non-Claude panes per scan) for agents that do not report a state |
 
 All of them are read-only commands. One session scans for all: a lock file in the state folder

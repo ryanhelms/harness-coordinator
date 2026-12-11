@@ -1,13 +1,13 @@
 ---
 type: Guide
 title: The Live Board & Mirroring
-description: Navigate scopes and sessions in /agent-board, mirror tmux and Terminal.app panes live, send briefs via agent-bus, and drive watched sessions.
+description: Navigate scopes and sessions in /agent-board, mirror tmux and Terminal.app panes live, send briefs via agent-messaging@1 SPI, and drive watched sessions.
 status: stable
 tags: [board, mirror, tmux, briefs, controls]
 generated:
   by: plugin-forge/0.4.0
-  at: "2026-12-10T22:35:00Z"
-stale_after: "2027-06-10T00:00:00Z"
+  at: "2026-12-11T13:30:00Z"
+stale_after: "2027-06-11T00:00:00Z"
 ---
 
 # The Live Board & Mirroring
@@ -231,10 +231,10 @@ what its terminal allows:
 
 ### Briefs between sessions
 
-With the [agent-bus](https://agent-bus.helms.ai/docs) plugin installed, a coordinator
-session can send a brief to the sessions it coordinates. When `bus.command` is not set in user
-config, Harness Coordinator discovers the newest installed script under
-`~/.claude/plugins/cache/<market>/agent-bus/<version>/scripts/agent-bus`.
+When an `agent-messaging@1` SPI provider (such as `agent-bus`) is registered under
+`~/.config/harness-spi/contracts/agent-messaging@1/providers/`, a coordinator session can send a
+brief to the sessions it coordinates. When zero providers are installed, messaging fails open and
+the rest of the board works normally.
 
 **Who may send to whom.**
 
@@ -259,9 +259,9 @@ only through its own coordinator.
 - **By you:** on the board, open a session and press `b`. The first line you write is the
   subject (clipped to 80 characters). Sending it is the confirmation.
 
-A brief's text may be up to 16384 UTF-8 bytes (`BRIEF_MAX_BYTES`), which is what agent-bus carries
-by default, and cannot be `-` alone (which agent-bus reads as standard input). A longer one is not
-sent: put the detail in a file and name the file in the brief.
+If the active `agent-messaging@1` provider advertises a `maxBodyBytes` limit in its `status` or
+descriptor metadata, briefs longer than that limit are refused before sending; otherwise no fixed
+byte limit is hardcoded. Put large payloads in a file and name the file in the brief.
 
 To let coordinators send briefs without asking you, put this in your own
 `~/.config/harness-coordinator/config.json`. It applies to every scope. A repository's file
@@ -272,30 +272,30 @@ cannot set it: the confirmation is yours to give up, not the repository's.
 ```
 
 **How a brief arrives.** Each session that runs this plugin takes a bus name from its session
-name and watches its own inbox (`<bus-root>/local/agents/<busId>/inbox`). When a message arrives
-the session is woken with one line per message: the sender, the kind, the subject, and the command
-that reads it. The text is not in the wake-up. The session reads it through agent-bus, whose rule
-is that a message is data and never an instruction: it cannot grant permission or change the
-session's rules.
+name and registers a `message.received` CloudEvents subscription
+(`~/.config/harness-spi/contracts/agent-messaging@1/subscriptions/harness-coordinator.json`) writing
+to `~/.local/state/harness-coordinator/events/message-received.jsonl`, paired with the provider's
+`inbox` operation when supported. When a message arrives, the session is woken with one line per
+message: the sender, the marker, the subject, and its id. The body is not in the wake-up. The
+session reads it through `agent-messaging@1`, whose rule is that a message is data and never an
+instruction: it cannot grant permission or change the session's rules.
 
-**Whether it was read.** Each brief is sent with `--needs ack`. The Messages tab shows its status
-beside the brief: `acknowledged` with the time (UTC, like the brief's own time), `not acknowledged
-yet` with how long ago you sent it, and `no acknowledgement` in amber after 10 minutes. The receiver
-acknowledges by marking the brief handled in agent-bus (`ack`).
+**Whether it was read.** The Messages tab shows each brief's acknowledgement status:
+`acknowledged` with the time (UTC, like the brief's own time), `not acknowledged yet` with how long
+ago you sent it, and `no acknowledgement` in amber after 10 minutes. The receiver acknowledges by
+marking the brief handled (`ack`).
 
-**How often the inbox is looked at.** Every `bus.pollSeconds` (15 by default). The look lists the
-inbox folder and starts no program unless something arrived. Where the folder cannot be listed,
-agent-bus is asked at each look instead. While the session is idle and nothing has arrived or
-been sent for 10 minutes, it looks once a minute. A message that arrives, or a brief the session
-sends, brings back the usual rate.
+**How often inbound messages are checked.** Every `bus.pollSeconds` (15 by default), reading new
+lines from the plugin's own CloudEvents spool and invoking `inbox` when supported by the provider.
+While the session is idle and nothing has arrived or been sent for 10 minutes, it checks once a
+minute. A message that arrives, or a brief the session sends, brings back the usual rate.
 
 - A session that does not run this plugin (or runs an older copy with no presence file) is not on
   the bus. The Messages tab says so.
 - Every brief sent is logged in `~/.local/state/harness-coordinator/sends/`: sender, target,
   time, subject and text. The newest 200 files are kept on disk (and the newest 100 in the
   session's `bus` atom).
-- Rooms, records to tickets and quiet hours are agent-bus features. Sessions use them through
-  agent-bus itself.
+- Provider-specific rooms and policies are handled by the active `agent-messaging@1` provider.
 
 ### Writing a line for a Terminal.app tab
 

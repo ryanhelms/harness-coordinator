@@ -6,15 +6,15 @@ status: stable
 tags: [testing, support, hooks, fixtures]
 generated:
   by: plugin-forge/0.4.0
-  at: "2026-12-10T22:35:00Z"
-stale_after: "2027-06-10T00:00:00Z"
+  at: "2026-12-11T13:30:00Z"
+stale_after: "2027-06-11T00:00:00Z"
 ---
 
 # One pretend machine for the hook tests
 
 Six original hook test files each built their own pretend machine; they were unified into
-`tests/support/` (259 tests at the time of unification). Today the shared machine (`tests/support/machine.ts`,
-668 lines) powers the hook suites across **707 passing tests in 59 test files** (`claude plugin test .`).
+`tests/support/` (259 tests at the time of unification). Today the shared machine (`tests/support/machine.ts`)
+powers the hook suites across **720 passing tests in 61 test files** (`claude plugin test .`).
 
 Nothing under `hooks/`, `lib/`, `views/` or `types/` changed. The tests still
 reach the hooks module only through the plugin as the kit loads it.
@@ -24,7 +24,7 @@ reach the hooks module only through the plugin as the kit loads it.
 | File | What it holds |
 |---|---|
 | `tests/support/machine.ts` | `machine(on, options)`, its types, and the fixture helpers `presence()`, `sealed()` and `transcriptOf()` |
-| `tests/support/constants.ts` | `START`, `RUN`, `PANE`, `BAND`, `PEER`, `STATE`, `HOME`, `OWN_CONFIG`, `REPO_CONFIG`, `BUS_ROOT`, `PLUGIN`, `TEAM` |
+| `tests/support/constants.ts` | `START`, `RUN`, `PANE`, `BAND`, `PEER`, `STATE`, `HOME`, `OWN_CONFIG`, `SPI_HOME`, `REPO_CONFIG`, `PLUGIN`, `TEAM` |
 
 Neither name contains `.test.`, so `claude plugin test` does not run them.
 `claude plugin validate --strict` type-checks both: a wrong type in
@@ -73,7 +73,7 @@ A hook the test adds afterwards with `on(...)` still works as before (the
 | `secret` | none | Seeds the plugin's shared secret in `secret-v2`; `said()` checks signatures with it |
 | `repoConfig` | none | Writes the repository's config at `REPO_CONFIG` |
 | `ownConfig` | none | Writes the person's config at `OWN_CONFIG` |
-| `hasBus` | `false` | agent-bus is installed: adds `bus.command` to the person's config and answers the `bus` program |
+| `hasBus` | `false` | Registers a mock `agent-messaging@1` SPI provider descriptor in `SPI_HOME` and handles `spi-messaging` NDJSON wire calls |
 | `ps` | each agent as `<pid> 1 claude` | What `ps` prints |
 | `panes` | `''` (nobody in tmux) | What `tmux list-panes` prints |
 | `repos` | each agent's folder | The folders that have a `.git` |
@@ -88,8 +88,7 @@ A hook the test adds afterwards with `on(...)` still works as before (the
 
 `agents`, `scanFails`, `scanMs`, `openMs`, `ps`, `panes`, `isPlaced`
 (whether `ui.open` can place a pane), `uiPanes` (what `ui.panes` lists),
-`verdict`, `answer`, `hasChild`, `losesRace`, `inbox` and `inboxNames`
-(agent-bus), `osascriptSays`, `tabScreen`.
+`verdict`, `answer`, `hasChild`, `losesRace`, `inbox`, `busMaxBodyBytes`, `env`, `spiExec` (swapped SPI `exec` mock handlers), `osascriptSays`, `tabScreen`.
 
 Added in 0.11.0:
 
@@ -114,7 +113,7 @@ set it to `true`.
 | Name | What |
 |---|---|
 | `calls` | every `process.run`, as its argv |
-| `busCalls`, `busSends()` | every agent-bus command as `as:<agent>` plus its arguments; the sends among them |
+| `busCalls`, `spiCalls`, `busSends()`, `emitMessageReceived` | `agent-messaging@1` calls, structured SPI `exec` wire calls, `send` requests, and CloudEvents `message.received` spool injector |
 | `kids` | every child opened: `argv`, `kind` (`tmux` or `cat`), `session`, `isOpen` |
 | `open()` | the tmux sessions whose child is still open |
 | `sent`, `keys()` | every text written to a tmux child; the `send-keys` among them |

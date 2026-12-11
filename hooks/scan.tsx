@@ -8,9 +8,11 @@ import {
   TMUX_FORMAT,
   classifyTail,
   findProcessAgents,
+  harnessesFromDiscovery,
   paneOf,
   parseClaudeAgents,
   parsePs,
+  parseSpiSessions,
   parseTmuxPanes,
   stateOfOwn,
   type AgentSession,
@@ -54,6 +56,7 @@ import { cleanDecline, cleanPresence, cleanSpawned, cleanStatus, isJsonList, par
 import { statusLine } from '../lib/views'
 import { offerDispatch } from './bus'
 import { autoStart } from './spawn'
+import { invokeSpi } from './spi'
 import { BUS_FIRST, LEASES_TAG, PANE, SNAPSHOT_TAG, readText, run, type On, type ScanRounds, type State } from './state'
 
 // Scanning: the settings, one round (`tick`), who scans (the scan lock), the
@@ -175,19 +178,26 @@ export async function processList($: EngineInterface, state: State, now?: number
 }
 
 export async function scan($: EngineInterface, state: State, now: number): Promise<{ found: Found[]; failed: ScanFailures }> {
-  const [agents, tmux, ps] = await Promise.all([
-    run($, ['claude', 'agents', '--json']),
+  const scopeRoot = state.cwd || null
+  const [discoveryRes, invocationRes, tmux, ps] = await Promise.all([
+    invokeSpi($, state, 'harness-discovery@1', 'detect', { scope: 'project', repoRoot: scopeRoot }, { requiredFeatures: ['detect'], contractRange: '^1.0.0' }).catch(() => undefined),
+    invokeSpi($, state, 'agent-invocation@0.1', 'list-sessions', { limit: 200 }, { requiredFeatures: ['list-sessions'], contractRange: '^0.1.0' }).catch(() => undefined),
     run($, ['tmux', 'list-panes', '-a', '-F', TMUX_FORMAT]),
     processList($, state, now),
   ])
+  const discoveredHarnesses = discoveryRes?.ok ? harnessesFromDiscovery(discoveryRes.result) : []
+  const spiSessions = invocationRes?.ok && Array.isArray(invocationRes.result?.sessions) ? parseSpiSessions(invocationRes.result.sessions) : undefined
+  // Fail-open fallback to `claude agents --json` when no `agent-invocation@0.1` provider answered.
+  const agents = spiSessions === undefined ? await run($, ['claude', 'agents', '--json']) : undefined
+
   const panes = tmux && tmux.exitCode === 0 ? parseTmuxPanes(tmux.stdout) : []
   const rows = ps && ps.exitCode === 0 ? parsePs(ps.stdout) : []
   const byPid = new Map(rows.map(row => [row.pid, row]))
 
-  const sessions: AgentSession[] = [
-    ...(agents && agents.exitCode === 0 ? parseClaudeAgents(agents.stdout) : []),
-    ...findProcessAgents(rows, state.settings),
-  ]
+  const primarySessions = spiSessions ?? (agents && agents.exitCode === 0 ? parseClaudeAgents(agents.stdout) : [])
+  const seenKeys = new Set(primarySessions.map(item => item.key))
+  const processSessions = findProcessAgents(rows, state.settings, discoveredHarnesses).filter(item => !seenKeys.has(item.key))
+  const sessions: AgentSession[] = [...primarySessions, ...processSessions]
   const out: Found[] = []
   let reads = 0
   for (const session of sessions) {
@@ -215,7 +225,7 @@ export async function scan($: EngineInterface, state: State, now: number): Promi
   }
   // A command that failed says nothing about who runs: its sessions are carried over, not dropped.
   const failed: ScanFailures = {
-    claude: !agents || agents.exitCode !== 0 || !isJsonList(agents.stdout),
+    claude: spiSessions === undefined && (!agents || agents.exitCode !== 0 || !isJsonList(agents.stdout)),
     processes: !ps || ps.exitCode !== 0 || rows.length === 0,
     // "no server running" is an answer (no panes), not a failure.
     tmux: !tmux || (tmux.exitCode !== 0 && !/no server running|no sessions|error connecting/i.test(`${tmux.stderr ?? ''}${tmux.stdout}`)),

@@ -2,16 +2,15 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import {
   ACK_LATE_MS,
-  BRIEF_MAX_BYTES,
   ackNote,
   dispatchRow,
   isCoordinator,
   isLookDue,
   markAcked,
   outcomeOf,
-  parseAcks,
+  parseMessagingEvents,
+  parseSpiAcks,
   pollEveryMs,
-  sentId,
   staleSends,
   tooLong,
   utf8Bytes,
@@ -28,19 +27,18 @@ const brief = (over: Partial<SentItem> = {}): SentItem => ({ at: 1_000_000, to: 
 
 describe('acknowledgements', () => {
   test('an acknowledgement is an ACK message that answers a brief, handled or not', async () => {
-    const json = JSON.stringify([
+    const items = [
       { id: 'm-1', from: 'lane-b', marker: 'ACK', subject: 'fix the build', reply_to: 'abcd1234-ffff', ts: '2030-01-01T00:20:00.000Z', handled: true },
       { id: 'm-2', from: 'lane-b', marker: 'QUESTION', subject: 'which branch', reply_to: 'abcd1234-ffff' },
       { id: 'm-3', from: 'lane-c', marker: 'ACK', subject: 'no reply_to' },
       { id: 'm-4', from: 'lane-c\nx', marker: 'ACK', subject: 's', reply_to: 'zz', ts: 'not a time' },
-      null,
-    ])
-    expect(parseAcks(json)).toEqual([
+      { id: 'm-5', from: 'lane-b', body: '[ACK] done', correlationId: 'corr-1', timestamp: '2030-01-01T00:25:00.000Z' },
+    ]
+    expect(parseSpiAcks(items)).toEqual([
       { from: 'lane-b', replyTo: 'abcd1234-ffff', subject: 'fix the build', at: Date.parse('2030-01-01T00:20:00.000Z') },
       { from: 'lane-c x', replyTo: 'zz', subject: 's' },
+      { from: 'lane-b', replyTo: 'corr-1', subject: 'done', at: Date.parse('2030-01-01T00:25:00.000Z') },
     ])
-    expect(parseAcks('not json')).toEqual([])
-    expect(parseAcks('{}')).toEqual([])
   })
 
   test('it marks the brief it names, from the session the brief went to, and no other', async () => {
@@ -73,10 +71,34 @@ describe('acknowledgements', () => {
     expect(ackNote(brief({ at, toBus: undefined, id: undefined }), at + ACK_LATE_MS)).toBeUndefined()
   })
 
-  test('the id of a sent message is read from what agent-bus printed', async () => {
-    expect(sentId('sent 1a2b3c4d HANDOFF to lane-b via local\nnote: x')).toBe('1a2b3c4d')
-    expect(sentId('agent-bus: refused')).toBeUndefined()
-    expect(sentId('')).toBeUndefined()
+  test('CloudEvents message.received spool parses complete NDJSON lines cleanly', async () => {
+    const evt = {
+      spi: '0.2',
+      id: 'evt-1',
+      contract: 'agent-messaging@1',
+      type: 'message.received',
+      source: 'mock-messaging',
+      time: '2030-01-01T00:00:00.000Z',
+      subject: 'lead',
+      correlationId: null,
+      data: { id: 'msg-1', from: 'lane-b', marker: 'QUESTION', subject: 'which branch' },
+    }
+    const parsed = parseMessagingEvents(`${JSON.stringify(evt)}\n`, 0)
+    expect(parsed.events).toEqual([
+      {
+        id: 'msg-1',
+        from: 'lane-b',
+        room: null,
+        body: undefined,
+        marker: 'QUESTION',
+        subject: 'which branch',
+        reply_to: undefined,
+        correlationId: null,
+        ts: '2030-01-01T00:00:00.000Z',
+        handled: undefined,
+      },
+    ])
+    expect(parsed.nextOffset).toBeGreaterThan(0)
   })
 })
 
@@ -100,17 +122,16 @@ describe('the inbox poll', () => {
 })
 
 describe('limits', () => {
-  test('a text longer than agent-bus carries is refused with its size and what to do', async () => {
-    expect(BRIEF_MAX_BYTES).toBe(16384)
-    expect(tooLong('a'.repeat(16384))).toBeUndefined()
-    expect(tooLong(`  ${'a'.repeat(16384)}  `)).toBeUndefined()
-    expect(tooLong('a'.repeat(16385))).toContain('16385 bytes')
-    expect(tooLong('a'.repeat(16385))).toContain('at most 16384')
-    // Bytes, not characters: each of these takes three.
+  test('a text longer than an explicit provider limit is refused with its size; without a limit, any size passes', async () => {
+    expect(tooLong('a'.repeat(20000))).toBeUndefined()
+    expect(tooLong('a'.repeat(16384), 16384, 'mock-provider')).toBeUndefined()
+    expect(tooLong(`  ${'a'.repeat(16384)}  `, 16384, 'mock-provider')).toBeUndefined()
+    expect(tooLong('a'.repeat(16385), 16384, 'mock-provider')).toContain('16385 bytes')
+    expect(tooLong('a'.repeat(16385), 16384, 'mock-provider')).toContain('at most 16384')
     expect(utf8Bytes('€')).toBe(3)
     expect(utf8Bytes('aé€😀')).toBe(1 + 2 + 3 + 4)
-    expect(tooLong('€'.repeat(5462))).toContain('16386 bytes')
-    expect(tooLong('€'.repeat(5461))).toBeUndefined()
+    expect(tooLong('€'.repeat(5462), 16384, 'mock-provider')).toContain('16386 bytes')
+    expect(tooLong('€'.repeat(5461), 16384, 'mock-provider')).toBeUndefined()
   })
 
   test('the send log keeps its newest 200 files, and only its own files are removed', async () => {

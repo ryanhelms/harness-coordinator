@@ -1,6 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Presence } from '../lib/bus'
+import type { SpiInjectedProvidersMap } from '../lib/spi'
 import type { Settings } from '../lib/discover'
 import { describe, note, type ErrorLog } from '../lib/errors'
 import { BOARD_PANE } from '../lib/features'
@@ -180,8 +181,21 @@ export type State = {
   live: Live
   /** Where the person is on the board. Kept in an atom too, which a reload reads back. */
   nav: Nav
-  /** agent-bus as found on this machine, and this session's place on it. */
-  bus: { command?: string[]; root?: string; busId?: string; presence: Presence[]; inbox: string; timer?: { cancel: () => void } } & BusPart
+  /** Active agent-messaging@1 SPI provider and this session's place on it. */
+  bus: {
+    provider?: string
+    features?: readonly string[]
+    maxBodyBytes?: number
+    busId?: string
+    presence: Presence[]
+    eventOffset: number
+    timer?: { cancel: () => void }
+  } & BusPart
+  /** Optional SPI runtime overrides (e.g., injected mock providers in tests, subscription cache). */
+  spi?: {
+    injected?: SpiInjectedProvidersMap
+    subscribedMessaging?: string
+  }
   /**
    * Driving a session from inside it. `watchers`: the boards watching this
    * session, each until a time. `held`: the request this session holds.

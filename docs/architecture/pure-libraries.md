@@ -1,18 +1,18 @@
 ---
 type: Architecture
 title: Pure Libraries
-description: Complete 24-module map of zero-I/O libraries in lib/ plus deep design invariants for layout, lock, notify, errors, and sign.
+description: Complete 25-module map of zero-I/O libraries in lib/ plus deep design invariants for SPI, layout, lock, notify, errors, and sign.
 status: stable
-tags: [architecture, libraries, signing, layout, locking]
+tags: [architecture, libraries, signing, layout, locking, spi]
 generated:
   by: plugin-forge/0.4.0
-  at: "2026-12-10T22:35:00Z"
-stale_after: "2027-06-10T00:00:00Z"
+  at: "2026-12-11T13:30:00Z"
+stale_after: "2027-06-11T00:00:00Z"
 ---
 
 # Pure Libraries (`lib/`)
 
-All 24 modules under `lib/` are pure and zero-I/O: they hold no engine interface, no wall clock, no
+All 25 modules under `lib/` are pure and zero-I/O: they hold no engine interface, no wall clock, no
 randomness, and no filesystem/process side effects. Hooks (`hooks/*.tsx`) pass timestamps, raw text,
 and randomness in, and carry out the returned decisions.
 
@@ -20,10 +20,10 @@ and randomness in, and carry out the returned decisions.
 
 | Domain | Modules | Responsibility |
 | --- | --- | --- |
-| Discovery & config | `lib/discover.ts`, `lib/config.ts`, `lib/provider.ts`, `lib/hierarchy.ts` | Parse `claude agents --json`, `ps`, and `tmux list-panes`; safe regex validation and `USER_ONLY` config layering; provider glyphs and model/effort extraction; scope resolvers (`config`, `name`, `folder`) and parent graph. |
+| Discovery & config | `lib/discover.ts`, `lib/config.ts`, `lib/provider.ts`, `lib/hierarchy.ts` | Parse `agent-invocation@0.1` sessions, `harness-discovery@1` harnesses, `claude agents --json`, `ps`, and `tmux list-panes`; safe regex validation and `USER_ONLY` config layering; provider glyphs and model/effort extraction; scope resolvers (`config`, `name`, `folder`) and parent graph. |
 | Coordination & state | `lib/model.ts`, `lib/roles.ts`, `lib/actions.ts`, `lib/state.ts`, `lib/validate.ts`, `lib/lock.ts`, `lib/notify.ts` | Candidate scoring, lease renewal/takeover rules, dispatch authorization tiers (`mayAct`), snapshot schema 8 advancement/carry-over/pruning, field-by-field validation (`LIMITS`), timed scan lock, and single-voice notice routing with chime/speech/reminders. |
 | Live mirror & transcripts | `lib/ansi.ts`, `lib/tmuxctl.ts`, `lib/terminal.ts`, `lib/transcript.ts` | ANSI-to-cell/span conversion, tmux `-C` control protocol and unified `KEYS` table / bracketed paste commands, macOS Terminal.app/iTerm2 AppleScript builders and `stillInTab` safety checks, incremental JSONL transcript tailing and Edit/Write diffs. |
-| Driving, bus & spawning | `lib/sign.ts`, `lib/hands.ts`, `lib/bus.ts`, `lib/spawn.ts` | Pure-JS SHA-256 & HMAC-SHA-256 signing/replay protection, signed cross-session `Instruction` codec and held request descriptors, `agent-bus` judge/inbox/ack/role notes, safe session naming and `--permission-mode default` argv builders. |
+| Driving, SPI, bus & spawning | `lib/sign.ts`, `lib/hands.ts`, `lib/spi.ts`, `lib/bus.ts`, `lib/spawn.ts` | Pure-JS SHA-256 & HMAC-SHA-256 signing/replay protection, signed cross-session `Instruction` codec and held request descriptors, zero-dep Harness SPI v0.2 contract types/resolution/codecs (`agent-messaging@1`, `harness-discovery@1`, `agent-invocation@0.1`), messaging judge/CloudEvents/ack/role notes, safe session naming and `--permission-mode default` argv builders. |
 | Board UI & parity | `lib/views.ts`, `lib/nav.ts`, `lib/layout.ts`, `lib/errors.ts`, `lib/features.ts` | Board view-model memoization, tree navigation/scrolling/key dispatch, terminal column & region arithmetic, scrubbed in-memory error log, and the `FEATURES` terminal/desktop parity contract (see [Surface Parity & View Architecture](parity-and-views.md)). |
 
 ## Deep invariants for core utility libraries

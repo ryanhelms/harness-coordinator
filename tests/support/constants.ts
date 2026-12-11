@@ -8,10 +8,10 @@ export const HOME = '/home/test'
 export const STATE = `${HOME}/.local/state/${PLUGIN}`
 /** The person's own config file. */
 export const OWN_CONFIG = `${HOME}/.config/${PLUGIN}/config.json`
+/** The Harness SPI config root on the pretend machine. */
+export const SPI_HOME = `${HOME}/.config/harness-spi`
 /** The config file of the repository the tests start their session in. */
 export const REPO_CONFIG = '/work/app/.harness-coordinator.json'
-/** Where the pretend agent-bus says it keeps its files. */
-export const BUS_ROOT = '/bus'
 
 /** An interactive terminal session started in the repository. */
 export const START = { cwd: '/work/app', surface: 'terminal', isInteractive: true } as const

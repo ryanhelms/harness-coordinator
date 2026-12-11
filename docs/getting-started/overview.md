@@ -6,8 +6,8 @@ status: stable
 tags: [overview, harness-coordinator, board, claude-code]
 generated:
   by: plugin-forge/0.4.0
-  at: "2026-12-10T22:35:00Z"
-stale_after: "2027-06-10T00:00:00Z"
+  at: "2026-12-11T13:30:00Z"
+stale_after: "2027-06-11T00:00:00Z"
 ---
 
 # harness-coordinator
@@ -23,7 +23,7 @@ What it sends:
 - To a session's own copy of the plugin: a prompt you write, an interrupt, and your answer to a
   request it holds.
 - A message, when you write one in the message box.
-- A brief from a coordinator session to a session it coordinates, over the agent-bus plugin. You
+- A brief from a coordinator session to a session it coordinates, over the active `agent-messaging@1` SPI provider. You
   confirm each one unless the scope's config says otherwise.
 
 It types nothing into a session on an agent's behalf. It writes only its own state files;
@@ -44,13 +44,13 @@ Or inside Claude Code: `/plugin install harness-coordinator@ryanhelms`.
 |---|---|---|
 | Claude Code 2.1.337 or later | Yes | The plugin turns itself off on an older version (`engines.claude-code >= 2.1.337`). |
 | macOS | For Terminal.app / iTerm2 tabs | Reading and raising Terminal.app and iTerm2 tabs use AppleScript; line-at-a-time typing works for Terminal.app. |
-| macOS or Linux | Yes | Discovery uses `claude agents --json`, `ps`, and where present, `tmux`. Windows is not supported. |
+| macOS or Linux | Yes | Discovery consults `agent-invocation@0.1` and `harness-discovery@1` SPI providers, failing open to `claude agents --json`, `ps`, and `tmux`. Windows is not supported. |
 | tmux | No | The live color view, key-by-key typing, full-window view, and screen reading for non-Claude sessions in tmux. |
-| [agent-bus](https://agent-bus.helms.ai/docs) | No | Briefs between coordinators and worker sessions. Without it the board says the bus is off, and everything else works. |
+| [`agent-messaging@1`](https://harness-spi.helms.ai/docs) SPI provider | No | Briefs between coordinators and worker sessions (for example `agent-bus`). Without one the board says messaging is unavailable, and everything else works. |
 
 ## What you get
 
-- **Cross-harness session discovery** across local Claude Code sessions (`claude agents --json`) and non-Claude agent processes (`codex`, `aider`, `gemini`, `opencode`, plus any custom `extraAgents`).
+- **Cross-harness session discovery** via `agent-invocation@0.1` and `harness-discovery@1` SPI (failing open cleanly to `claude agents --json` and built-in process patterns `codex`, `aider`, `gemini`, `opencode`, plus any custom `extraAgents`).
 - **A status line entry**, for example `agents: 2 working, 1 waiting, 4 idle`. It
   leaves out the session you are in.
 - **Single-voice notices** when a session turns to *waiting* (it asks you something), and
@@ -69,7 +69,7 @@ Or inside Claude Code: `/plugin install harness-coordinator@ryanhelms`.
 - **Signed cross-session driving** for Claude sessions outside tmux: while the board watches a
   session, you can submit prompts, interrupt running turns, and answer held permission prompts or
   single-choice questions over HMAC-SHA-256 signed messages. See [Driving a session from inside it](../guides/the-board.md#driving-a-session-from-inside-it).
-- **Scoped briefs (`dispatch` tool)** over `agent-bus`: automatically registered for scope
+- **Scoped briefs (`dispatch` tool)** over `agent-messaging@1` SPI: automatically registered for scope
   coordinators and removed when the role is lost, with operator confirmation by default. See
   [Briefs between sessions](../guides/the-board.md#briefs-between-sessions).
 - **Starting a session** from the board, in a scope, after you confirm the exact command (always
