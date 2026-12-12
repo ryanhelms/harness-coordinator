@@ -6,8 +6,8 @@ status: stable
 tags: [settings, configuration, state, notifications, limits, website]
 generated:
   by: process:codex
-  at: "2026-12-12T20:25:00Z"
-stale_after: "2027-06-12T20:25:00Z"
+  at: "2026-12-12T21:02:24Z"
+stale_after: "2027-06-12T21:02:24Z"
 ---
 
 # State Files, Settings & Limits
@@ -203,6 +203,8 @@ In `site/deploy.config.json`, `orgDeps.dirs` limits the preview to `site/package
 The dry run leaves the manifest and lockfile unchanged. When applying updates, the updater
 resolves every eligible package before writing the manifest. If a lookup fails, check
 GitHub Packages read access and retry.
+
+Helms AI Site Sync uses the `HELMS_SITE_APP_PRIVATE_KEY` Actions secret to request a token for this repository only. When adding a site, grant the repository access to both the app installation and the organization secret.
 
 The generator preserves `orgDeps.dirs` and `orgDeps.commitMode` when it writes
 `.github/workflows/sync-ryanhelms-deps.yml`. This workflow checks `site/` in `direct` mode.
