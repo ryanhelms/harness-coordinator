@@ -7,8 +7,8 @@
     "name": "Ryan Helms",
     "email": "ryan@helms.ai"
   },
-  "homepage": "https://github.com/ryanhelms/harness-coordinator",
-  "repository": "https://github.com/ryanhelms/harness-coordinator",
+  "homepage": "https://github.com/Helms-AI/harness-coordinator",
+  "repository": "https://github.com/Helms-AI/harness-coordinator",
   "license": "MIT",
   "engines": {
     "claude-code": ">=2.1.337"
