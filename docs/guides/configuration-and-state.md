@@ -6,8 +6,8 @@ status: stable
 tags: [settings, configuration, state, notifications, limits, website]
 generated:
   by: process:codex
-  at: "2026-12-12T18:52:58Z"
-stale_after: "2027-06-12T18:52:58Z"
+  at: "2026-12-12T20:25:00Z"
+stale_after: "2027-06-12T20:25:00Z"
 ---
 
 # State Files, Settings & Limits
@@ -177,10 +177,10 @@ The tests use synthetic session names and folders only.
 
 ## Documentation site
 
-Use [Helms-AI/harness-coordinator](https://github.com/Helms-AI/harness-coordinator) as the repository in both `site/plugin.site.json` and `site/deploy.config.json`. The shared packages still use the `@ryanhelms` scope.
+Use [Helms-AI/harness-coordinator](https://github.com/Helms-AI/harness-coordinator) as the repository in both `site/plugin.site.json` and `site/deploy.config.json`. The shared packages use the `@helms-ai` scope.
 
 The landing page and `/docs` share the Helms themes, keyboard focus styles and reduced-motion
-support from `@ryanhelms/tokens`, `@ryanhelms/ui` and `@ryanhelms/docs`. The build serves
+support from `@helms-ai/tokens`, `@helms-ai/ui` and `@helms-ai/docs`. The build serves
 Space Grotesk, Geist and Geist Mono locally with their SIL Open Font Licenses. The optional
 guide stays off unless the site passes a guide extension to `App`.
 
@@ -198,7 +198,7 @@ npm run build
 
 ### Preview dependency updates
 
-From `site/`, run `npm run sync:deps -- --dry-run` to preview available `@ryanhelms/*` updates.
+From `site/`, run `npm run sync:deps -- --dry-run` to preview available `@helms-ai/*` updates.
 In `site/deploy.config.json`, `orgDeps.dirs` limits the preview to `site/package.json`.
 The dry run leaves the manifest and lockfile unchanged. When applying updates, the updater
 resolves every eligible package before writing the manifest. If a lookup fails, check
