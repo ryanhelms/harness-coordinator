@@ -4,6 +4,10 @@ The plugin follows [Semantic Versioning](https://semver.org). Bump `version` in
 `.claude-plugin/plugin.json` for every release; pushes to `main` automatically vendor
 the updated plugin into `ryanhelms/marketplace`.
 
+## 0.2.1 (2026-12-12)
+
+- Updated the plugin and website repository links to Helms-AI/harness-coordinator after the transfer.
+
 ## 0.2.0 (2026-12-11)
 
 Migrated `harness-coordinator` onto zero-dependency Harness SPI (`0.2`) consumers:
