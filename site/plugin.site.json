@@ -6,7 +6,7 @@
   "summary": "Tracks every Claude, Codex, Gemini, Aider, and opencode session on your machine, mirrors live terminals, surfaces who needs you, drives watched sessions securely, spawns scoped coordinators, and sends confirmed briefs over agent-messaging@1 SPI.",
   "marketplace": "ryanhelms/marketplace",
   "marketplaceAlias": "ryanhelms",
-  "repository": "https://github.com/ryanhelms/harness-coordinator",
+  "repository": "https://github.com/Helms-AI/harness-coordinator",
   "license": "MIT",
   "customDomain": "harness-coordinator.helms.ai",
   "harnesses": [

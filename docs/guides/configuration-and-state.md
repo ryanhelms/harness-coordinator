@@ -6,8 +6,8 @@ status: stable
 tags: [settings, configuration, state, notifications, limits, website]
 generated:
   by: process:codex
-  at: "2026-12-12T16:21:45Z"
-stale_after: "2027-06-12T16:21:45Z"
+  at: "2026-12-12T18:52:58Z"
+stale_after: "2027-06-12T18:52:58Z"
 ---
 
 # State Files, Settings & Limits
@@ -176,6 +176,8 @@ not shipped to the marketplace.
 The tests use synthetic session names and folders only.
 
 ## Documentation site
+
+Use [Helms-AI/harness-coordinator](https://github.com/Helms-AI/harness-coordinator) as the repository in both `site/plugin.site.json` and `site/deploy.config.json`. The shared packages still use the `@ryanhelms` scope.
 
 The landing page and `/docs` share the Helms themes, keyboard focus styles and reduced-motion
 support from `@ryanhelms/tokens`, `@ryanhelms/ui` and `@ryanhelms/docs`. The build serves
