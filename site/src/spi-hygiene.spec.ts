@@ -50,7 +50,7 @@ describe('Wave 2 SPI decoupling & version parity', () => {
     expect(hits).toEqual([]);
   });
 
-  it('keeps 0.2.0 version parity across plugin manifest, capabilities.json, site, and changelog', () => {
+  it('keeps 0.2.1 version parity across plugin manifest, capabilities.json, site, and changelog', () => {
     const pluginJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin/plugin.json'), 'utf8')) as { version: string };
     const capsJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'capabilities.json'), 'utf8')) as {
       version: string;
@@ -61,11 +61,11 @@ describe('Wave 2 SPI decoupling & version parity', () => {
     const sitePkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'site/package.json'), 'utf8')) as { version: string };
     const changelog = fs.readFileSync(path.join(REPO_ROOT, 'CHANGELOG.md'), 'utf8');
 
-    expect(pluginJson.version).toBe('0.2.0');
-    expect(capsJson.version).toBe('0.2.0');
-    expect(siteJson.version).toBe('0.2.0');
-    expect(sitePkg.version).toBe('0.2.0');
-    expect(changelog).toContain('## 0.2.0');
+    expect(pluginJson.version).toBe('0.2.1');
+    expect(capsJson.version).toBe('0.2.1');
+    expect(siteJson.version).toBe('0.2.1');
+    expect(sitePkg.version).toBe('0.2.1');
+    expect(changelog).toContain('## 0.2.1');
     expect(capsJson.consumes.map((c) => c.contract)).toEqual(['agent-messaging@1', 'harness-discovery@1', 'agent-invocation@0.1']);
     expect(capsJson.subscribes).toEqual([{ contract: 'agent-messaging@1', events: ['message.received'] }]);
   });

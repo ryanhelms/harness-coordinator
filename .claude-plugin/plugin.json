@@ -2,7 +2,7 @@
   "name": "harness-coordinator",
   "displayName": "Harness Coordinator",
   "description": "A live board of the agent sessions on this machine (Claude, Codex, Aider and others): who needs you, scopes and their coordinators, each session's terminal mirrored live, which you can type into, and briefs between sessions over agent-messaging@1 SPI. It notifies you when a session needs you.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": {
     "name": "Ryan Helms",
     "email": "ryan@helms.ai"

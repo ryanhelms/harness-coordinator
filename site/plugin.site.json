@@ -1,7 +1,7 @@
 {
   "name": "harness-coordinator",
   "displayName": "Harness Coordinator",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "headline": "Live operator board for local agent sessions",
   "summary": "Tracks every Claude, Codex, Gemini, Aider, and opencode session on your machine, mirrors live terminals, surfaces who needs you, drives watched sessions securely, spawns scoped coordinators, and sends confirmed briefs over agent-messaging@1 SPI.",
   "marketplace": "ryanhelms/marketplace",
@@ -74,6 +74,11 @@
     }
   ],
   "releases": [
+    {
+      "version": "0.2.1",
+      "date": "2026-12-12",
+      "summary": "Updated the plugin and website repository links to Helms-AI/harness-coordinator after the transfer."
+    },
     {
       "version": "0.2.0",
       "date": "2026-12-11",

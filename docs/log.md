@@ -2,6 +2,7 @@
 
 ## 2026-12-12
 
+- [Version 0.2.1](guides/configuration-and-state.md) — Updated the plugin and website repository links to Helms-AI/harness-coordinator after the transfer.
 - Updated the [website configuration](guides/configuration-and-state.md) to point to `Helms-AI/harness-coordinator` after the GitHub transfer.
 - Updated the [documentation site](guides/configuration-and-state.md#documentation-site) to use the shared Helms styles and locally served fonts with their licenses. The guide extension is optional.
 - Documented the [dependency preview](guides/configuration-and-state.md#preview-dependency-updates), how failed lookups prevent partial updates, and when the workflow sends updates for pull request review.
