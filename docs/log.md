@@ -1,5 +1,11 @@
 # Documentation Log
 
+## 2026-12-12
+
+- Updated the [documentation site](guides/configuration-and-state.md#documentation-site) to use the shared Helms styles and locally served fonts with their licenses. The guide extension is optional.
+- Documented the [dependency preview](guides/configuration-and-state.md#preview-dependency-updates), how failed lookups prevent partial updates, and when the workflow sends updates for pull request review.
+- Aligned the local dependency preview with the workflow. Both check only `site/`. Regenerating the workflow preserves that scope and `direct` mode.
+
 ## 2026-12-11
 
 - Migrated `harness-coordinator` to `0.2.0` with zero-dependency Harness SPI consumers (`lib/spi.ts`, `hooks/spi.tsx`, `capabilities.json`): `agent-messaging@1` + `message.received` CloudEvents subscription, `harness-discovery@1`, and `agent-invocation@0.1` with fail-open fallbacks, removing `~/.claude/plugins/cache/*/agent-bus` crawling, hardcoded `agent-bus` CLI flags, and private inbox FS polling.

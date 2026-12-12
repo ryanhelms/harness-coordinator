@@ -1,13 +1,13 @@
 ---
 type: Reference
 title: State Files, Settings & Limits
-description: Local state files, user and repository settings, notification/reminder configuration, known limits, and test commands.
+description: Local state files, notification settings, limits, test commands, and documentation site maintenance.
 status: stable
-tags: [settings, configuration, state, notifications, limits]
+tags: [settings, configuration, state, notifications, limits, website]
 generated:
-  by: plugin-forge/0.4.0
-  at: "2026-12-11T13:30:00Z"
-stale_after: "2027-06-11T00:00:00Z"
+  by: process:codex
+  at: "2026-12-12T16:21:45Z"
+stale_after: "2027-06-12T16:21:45Z"
 ---
 
 # State Files, Settings & Limits
@@ -173,10 +173,20 @@ directory staged from `vendor.json` `output[]` (`.claude-plugin`, `hooks`, `lib`
 `types`, `README.md`, `LICENSE`), omitting repository-development files like `CLAUDE.md` that are
 not shipped to the marketplace.
 
-To verify the documentation site, OKF 0.2 bundle, rulebook projections, and pre-commit checks:
+The tests use synthetic session names and folders only.
+
+## Documentation site
+
+The landing page and `/docs` share the Helms themes, keyboard focus styles and reduced-motion
+support from `@ryanhelms/tokens`, `@ryanhelms/ui` and `@ryanhelms/docs`. The build serves
+Space Grotesk, Geist and Geist Mono locally with their SIL Open Font Licenses. The optional
+guide stays off unless the site passes a guide extension to `App`.
+
+Run the site checks from the repository root with Node.js 22 or later and GitHub Packages read access.
 
 ```bash
 cd site
+npm ci --ignore-scripts --no-fund --no-audit
 npm run typecheck
 npm test
 npm run check:rules
@@ -184,6 +194,18 @@ npm run validate:deploy
 npm run build
 ```
 
-The tests use synthetic session names and folders only.
+### Preview dependency updates
+
+From `site/`, run `npm run sync:deps -- --dry-run` to preview available `@ryanhelms/*` updates.
+In `site/deploy.config.json`, `orgDeps.dirs` limits the preview to `site/package.json`.
+The dry run leaves the manifest and lockfile unchanged. When applying updates, the updater
+resolves every eligible package before writing the manifest. If a lookup fails, check
+GitHub Packages read access and retry.
+
+The generator preserves `orgDeps.dirs` and `orgDeps.commitMode` when it writes
+`.github/workflows/sync-ryanhelms-deps.yml`. This workflow checks `site/` in `direct` mode.
+It pushes updates to `main` only when installation, type checking, tests and the build
+succeed and GitHub issues an App token. Otherwise it opens or updates a pull request on
+`chore/sync-ryanhelms-deps` for review.
 
 See also [Harness Coordinator Overview](../getting-started/overview.md), [The Live Board & Mirroring](the-board.md), [Scopes, Discovery & Spawning](scopes-and-spawning.md), [Hooks Layout & Validator Report](../architecture/hooks-layout.md), [Pure Libraries](../architecture/pure-libraries.md), and [Hook Test Machine](../architecture/test-support.md).
